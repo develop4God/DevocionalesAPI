@@ -104,7 +104,7 @@ def inject(source_path: str, seed_path: str, new_version: str, output_dir: str) 
         texto = seed_entry["versiculo"]["texto"]
 
         new_devo = {
-            "id": build_id(cita, new_version, date),
+            "id": build_id(cita, new_version, date, lang),
             "date": date,
             "language": lang,
             "version": new_version,

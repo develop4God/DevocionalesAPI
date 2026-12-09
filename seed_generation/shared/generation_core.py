@@ -144,10 +144,17 @@ def build_versiculo_string(cita: str, texto: str, version: str) -> str:
     return cita + " " + version + ': "' + texto + '"'
 
 
-def build_devotional_id(cita: str, version: str, date: str) -> str:
+def build_devotional_id(cita: str, version: str, date: str, lang: str) -> str:
+    """Id = book+chapter+verses + version + YYYYMMDD + language code.
+
+    The language suffix keeps ids unique across language files that share a
+    version code and spell a book alike (e.g. es/NVI and pt/NVI "1 Pedro").
+    """
+    if not lang:
+        raise ValueError("lang is required to build a devotional id")
     id_part = re.sub(r"[\s:.\-]+", "", cita)
     date_compact = date.replace("-", "")
-    return id_part + version + date_compact
+    return id_part + version + date_compact + lang
 
 
 class DevotionalValidationError(ValueError):
@@ -176,7 +183,7 @@ class ContentBuilder:
 
     def _build_id(self) -> str:
         cita = self._seed["versiculo"]["cita"]
-        return build_devotional_id(cita, self._version, self._date)
+        return build_devotional_id(cita, self._version, self._date, self._lang)
 
     def _extract_tags(self) -> list:
         tags = self._seed.get("tags", [])
