@@ -32,7 +32,9 @@ class OracleProviderTest(unittest.TestCase):
         self.assertEqual(gen._timeout, 300)
 
     def test_explicit_url_overrides_config(self):
-        gen = OracleGenerator(model="gemma4:12b", url="http://x:1/api/generate")
+        gen = OracleGenerator(
+            model="gemma4:12b", temperature=0.3, url="http://x:1/api/generate"
+        )
         self.assertEqual(gen._url, "http://x:1/api/generate")
 
 

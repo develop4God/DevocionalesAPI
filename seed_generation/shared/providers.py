@@ -55,6 +55,7 @@ class OllamaGenerator:
     def __init__(
         self,
         model: str,
+        temperature: float,
         url: str | None = None,
         timeout: int | None = None,
         thinking_enabled: bool = False,
@@ -64,16 +65,17 @@ class OllamaGenerator:
         self._url = url or cfg["url"]
         self._timeout = timeout or cfg["timeout_seconds"]
         self._thinking_enabled = thinking_enabled
+        self._temperature = temperature
 
     def generate(self, prompt: str) -> str:
-        payload = json.dumps(
-            {
-                "model": self._model,
-                "prompt": prompt,
-                "think": self._thinking_enabled,
-                "stream": False,
-            }
-        ).encode("utf-8")
+        body = {
+            "model": self._model,
+            "prompt": prompt,
+            "think": self._thinking_enabled,
+            "stream": False,
+            "options": {"temperature": self._temperature},
+        }
+        payload = json.dumps(body).encode("utf-8")
         req = urllib.request.Request(
             self._url, data=payload, headers={"Content-Type": "application/json"}
         )
@@ -91,7 +93,13 @@ class OracleGenerator(OllamaGenerator):
 class GeminiGenerator:
     """Google Gemini via google-genai SDK — sync call, no server needed."""
 
-    def __init__(self, model: str, api_key: str | None = None, max_output_tokens: int | None = None):
+    def __init__(
+        self,
+        model: str,
+        temperature: float,
+        api_key: str | None = None,
+        max_output_tokens: int | None = None,
+    ):
         from google import genai
         from google.genai import types
 
@@ -103,12 +111,16 @@ class GeminiGenerator:
         self._types = types
         self._model = model
         self._max_output_tokens = max_output_tokens or 8192
+        self._temperature = temperature
 
     def generate(self, prompt: str) -> str:
         response = self._client.models.generate_content(
             model=self._model,
             contents=prompt,
-            config=self._types.GenerateContentConfig(max_output_tokens=self._max_output_tokens),
+            config=self._types.GenerateContentConfig(
+                max_output_tokens=self._max_output_tokens,
+                temperature=self._temperature,
+            ),
         )
         return response.text or ""
 
@@ -116,7 +128,13 @@ class GeminiGenerator:
 class AnthropicGenerator:
     """Anthropic Claude via anthropic SDK — sync call, no server needed."""
 
-    def __init__(self, model: str, api_key: str | None = None, max_tokens: int | None = None):
+    def __init__(
+        self,
+        model: str,
+        temperature: float,
+        api_key: str | None = None,
+        max_tokens: int | None = None,
+    ):
         import anthropic
 
         cfg = _load_config()["anthropic"]
@@ -126,11 +144,13 @@ class AnthropicGenerator:
         self._client = anthropic.Anthropic(api_key=key)
         self._model = model
         self._max_tokens = max_tokens or 4096
+        self._temperature = temperature
 
     def generate(self, prompt: str) -> str:
         message = self._client.messages.create(
             model=self._model,
             max_tokens=self._max_tokens,
+            temperature=self._temperature,
             messages=[{"role": "user", "content": prompt}],
         )
         return message.content[0].text
@@ -155,7 +175,12 @@ def build_generator(provider: str, model_alias: str | None = None):
     if cls is None:
         raise ValueError(f"Unknown provider {provider!r}. Available: {list(PROVIDERS)}")
     model_cfg = resolve_model(provider, model_alias)
-    kwargs = {"model": model_cfg["model_id"]}
+    if model_cfg.get("temperature") is None:
+        raise ValueError(
+            f"No temperature configured for {provider}/{model_alias or 'default'} — "
+            "add `temperature:` to its entry in providers.yml (no implicit default)."
+        )
+    kwargs = {"model": model_cfg["model_id"], "temperature": model_cfg["temperature"]}
     if model_cfg.get("supports_thinking"):
         kwargs["thinking_enabled"] = model_cfg.get("thinking_enabled", False)
     return cls(**kwargs)

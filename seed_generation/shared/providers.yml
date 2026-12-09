@@ -11,6 +11,8 @@
 #
 # supports_thinking: whether this model has a reasoning/chain-of-thought mode
 #   (Ollama's "think" field, Qwen's "enable_thinking", etc.)
+# temperature: REQUIRED per model — no implicit provider default is allowed
+#   (gemma4:26b's Modelfile default of 1 silently produced weak Hindi).
 # thinking_enabled: default for that mode when supports_thinking is true —
 #   off by default here since reflexion/oracion generation doesn't need it
 #   and it costs extra tokens/latency.
@@ -28,13 +30,20 @@ providers:
     models:
       gemma4-26b:
         model_id: gemma4:26b
+        temperature: 0.3  # Hindi 2027 A/B (5 samples): fewer dropped negations than 0.5/0.7/1.0
+        supports_thinking: false
+      gemma4-26b-t07:
+        model_id: gemma4:26b
+        temperature: 0.7  # Hindi 2027 comparison run vs gemma4-26b (0.3) and the temp-1 baseline
         supports_thinking: false
       qwen3-30b:
         model_id: qwen3:30b
+        temperature: 0.3  # placeholder — not yet tested for this model
         supports_thinking: true
         thinking_enabled: false
       qwen3.6-35b-a3b:
         model_id: qwen3.6:35b-a3b
+        temperature: 0.3  # placeholder — not yet tested for this model
         supports_thinking: true
         thinking_enabled: false
     defaults:
@@ -50,6 +59,7 @@ providers:
     models:
       gemma4-12b:
         model_id: gemma4:12b
+        temperature: 0.3  # placeholder — not yet tested for this model
         supports_thinking: false
     defaults:
       model: gemma4-12b
@@ -60,6 +70,7 @@ providers:
     models:
       gemini-2.0-flash:
         model_id: gemini-2.0-flash
+        temperature: 0.3  # placeholder — not yet tested for this model
         max_output_tokens: 8192
         supports_thinking: false
     defaults:
@@ -71,6 +82,7 @@ providers:
     models:
       claude-sonnet-4-6:
         model_id: claude-sonnet-4-6
+        temperature: 0.3  # placeholder — not yet tested for this model
         max_tokens: 4096
         supports_thinking: false
     defaults:
