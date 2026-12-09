@@ -22,6 +22,7 @@ from datetime import date, timedelta
 
 sys.path.insert(0, str(Path(__file__).parent.parent))
 from seed_generation.shared.consecutive_dup_skip import find_consecutive_duplicate
+from seed_generation.shared.id_integrity import check_id_integrity
 from seed_generation.tools.seed_content_validator import run_phase1_checks
 
 REQUIRED_FIELDS = [
@@ -390,6 +391,7 @@ def validate(filepath, lang_override, version_override, expected_min: int = 0):
         return False, "\n".join(lines), summary
 
     seen_dates = {}
+    seen_ids = {}
     (
         version_mismatches,
         lang_mismatches,
@@ -417,6 +419,9 @@ def validate(filepath, lang_override, version_override, expected_min: int = 0):
             lang_mismatches.append(
                 f"[{eid}] language='{entry.get('language')}' expected='{expected_lang}'"
             )
+
+        for issue in check_id_integrity(entry, seen_ids):
+            e(issue)
 
         entry_date = entry.get("date", "")
         if entry_date != date_key:

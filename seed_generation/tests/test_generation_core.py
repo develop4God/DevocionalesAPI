@@ -19,6 +19,7 @@ from seed_generation.shared.generation_core import (
     CheckpointStore,
     ContentBuilder,
     DevotionalValidationError,
+    build_devotional_id,
     build_devotional_seed_entry,
     checkpoint_path_for,
     checkpoint_status,
@@ -76,7 +77,7 @@ class TestContentBuilder(unittest.TestCase):
     def test_build_merges_arbitrary_fields_into_the_common_shape(self):
         builder = ContentBuilder("2027-01-01", self._seed_entry(), "es", "RVR1960")
         devo = builder.merge({"reflexion": "r", "oracion": "o"}).build()
-        self.assertEqual(devo["id"], "Juan316RVR196020270101")
+        self.assertEqual(devo["id"], "Juan316RVR196020270101es")
         self.assertEqual(devo["date"], "2027-01-01")
         self.assertEqual(devo["language"], "es")
         self.assertEqual(devo["version"], "RVR1960")
@@ -318,6 +319,27 @@ class BuildPromptClosingPhraseTests(unittest.TestCase):
         self.assertNotIn("do not output those words in English", prompt)
         self.assertNotIn("do not mix in any English words", prompt)
         self.assertIn("exactly ONCE", prompt)
+
+
+if __name__ == "__main__":
+    unittest.main()
+
+
+class TestBuildDevotionalId(unittest.TestCase):
+    def test_same_passage_date_version_differs_by_language(self):
+        # Regression: es/NVI and pt/NVI both spell "1 Pedro" alike and collided.
+        es = build_devotional_id("1 Pedro 1:6-7", "NVI", "2027-08-03", "es")
+        pt = build_devotional_id("1 Pedro 1:6-7", "NVI", "2027-08-03", "pt")
+        self.assertEqual(es, "1Pedro167NVI20270803es")
+        self.assertEqual(pt, "1Pedro167NVI20270803pt")
+
+    def test_language_is_required(self):
+        with self.assertRaises(TypeError):
+            build_devotional_id("Juan 3:16", "NVI", "2027-01-01")
+
+    def test_empty_language_is_rejected(self):
+        with self.assertRaises(ValueError):
+            build_devotional_id("Juan 3:16", "NVI", "2027-01-01", "")
 
 
 if __name__ == "__main__":
