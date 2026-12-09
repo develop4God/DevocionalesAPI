@@ -12,6 +12,11 @@ class LengthBounds:
     # Optional extra reflexion instruction for a language whose published
     # content has a specific shape (e.g. multi-paragraph). Empty = none.
     style_hint: str = ""
+    # Whether the prompt tells the model to avoid "not X, but Y" contrasts.
+    # True keeps the historical prompt. Hindi sets it False: with the rule
+    # present gemma4:26b dropped the "नहीं" in ~20% of 2027 HIOV entries
+    # (inverting the meaning); without it 0/20 on the same dates.
+    avoid_contrast_rule: bool = True
 
 
 # Derived from real 2025/2026 es/pt content (p5-p95), verified at 98-99.7%

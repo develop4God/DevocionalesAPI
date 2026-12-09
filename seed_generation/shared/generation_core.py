@@ -79,10 +79,14 @@ def build_prompt(verse_cita: str, lang: str) -> str:
             f"You are a devoted biblical devotional writer. "
             f'Write a christian devotional in {lang.upper()} based on the key verse: "{verse_cita}".',
             "Write in a simple, warm, pastoral tone. "
-            "State ideas affirmatively — express what is true and present, "
-            "not what is absent, false, or being denied. "
-            "Avoid 'not X, but Y' style contrast constructions,"
-            "Return ONLY a valid JSON object with these exact keys:",
+            + (
+                "State ideas affirmatively — express what is true and present, "
+                "not what is absent, false, or being denied. "
+                "Avoid 'not X, but Y' style contrast constructions,"
+                if bounds.avoid_contrast_rule
+                else ""
+            )
+            + "Return ONLY a valid JSON object with these exact keys:",
             f"- `reflexion`: contextualized reflection on the verse "
             f"({bounds.reflexion_min}-{bounds.reflexion_max} characters, in {lang})."
             + (f" {bounds.style_hint}" if bounds.style_hint else ""),
