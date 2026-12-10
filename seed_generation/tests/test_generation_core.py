@@ -75,10 +75,10 @@ class TestContentBuilder(unittest.TestCase):
         return base
 
     def test_build_merges_arbitrary_fields_into_the_common_shape(self):
-        builder = ContentBuilder("2027-01-01", self._seed_entry(), "es", "RVR1960")
+        builder = ContentBuilder("2027-08-01", self._seed_entry(), "es", "RVR1960")
         devo = builder.merge({"reflexion": "r", "oracion": "o"}).build()
-        self.assertEqual(devo["id"], "Juan316RVR196020270101es")
-        self.assertEqual(devo["date"], "2027-01-01")
+        self.assertEqual(devo["id"], "Juan316RVR196020270801es")
+        self.assertEqual(devo["date"], "2027-08-01")
         self.assertEqual(devo["language"], "es")
         self.assertEqual(devo["version"], "RVR1960")
         self.assertEqual(devo["versiculo"], 'Juan 3:16 RVR1960: "texto del versiculo"')
@@ -335,11 +335,23 @@ class TestBuildDevotionalId(unittest.TestCase):
 
     def test_language_is_required(self):
         with self.assertRaises(TypeError):
-            build_devotional_id("Juan 3:16", "NVI", "2027-01-01")
+            build_devotional_id("Juan 3:16", "NVI", "2027-08-01")
 
     def test_empty_language_is_rejected(self):
         with self.assertRaises(ValueError):
-            build_devotional_id("Juan 3:16", "NVI", "2027-01-01", "")
+            build_devotional_id("Juan 3:16", "NVI", "2027-08-01", "")
+
+    def test_ids_before_the_language_cutover_keep_the_shipped_format(self):
+        # The app keys read-state/notes on shipped ids: regenerating 2025/2026
+        # content must not change them.
+        self.assertEqual(
+            build_devotional_id("1 Pedro 1:6-7", "NVI", "2026-08-03", "es"),
+            "1Pedro167NVI20260803",
+        )
+        self.assertEqual(
+            build_devotional_id("1 Pedro 1:6-7", "NVI", "2027-07-31", "pt"),
+            "1Pedro167NVI20270731",
+        )
 
 
 if __name__ == "__main__":

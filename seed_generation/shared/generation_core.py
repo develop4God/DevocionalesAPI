@@ -24,6 +24,7 @@ from dataclasses import dataclass
 from datetime import datetime
 from typing import Protocol
 
+from seed_generation.shared.id_integrity import id_has_language
 from seed_generation.shared.language_length_bounds import get_length_bounds
 
 _TAGS_MASTER_PATH = os.path.join(
@@ -145,15 +146,18 @@ def build_versiculo_string(cita: str, texto: str, version: str) -> str:
 
 
 def build_devotional_id(cita: str, version: str, date: str, lang: str) -> str:
-    """Id = book+chapter+verses + version + YYYYMMDD + language code.
+    """Id = book+chapter+verses + version + YYYYMMDD (+ language code).
 
-    The language suffix keeps ids unique across language files that share a
-    version code and spell a book alike (e.g. es/NVI and pt/NVI "1 Pedro").
+    From LANGUAGE_ID_FROM_DATE on, the language suffix keeps ids unique across
+    language files that share a version code and spell a book alike (e.g.
+    es/NVI and pt/NVI "1 Pedro"). Earlier content keeps the shipped format.
     """
-    if not lang:
-        raise ValueError("lang is required to build a devotional id")
     id_part = re.sub(r"[\s:.\-]+", "", cita)
     date_compact = date.replace("-", "")
+    if not id_has_language(date):
+        return id_part + version + date_compact
+    if not lang:
+        raise ValueError("lang is required to build a devotional id")
     return id_part + version + date_compact + lang
 
 
