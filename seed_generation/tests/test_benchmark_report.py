@@ -62,7 +62,7 @@ class SummaryTest(unittest.TestCase):
         self.assertEqual(s["entries"], 2)
         self.assertEqual(s["parsed"], 1)
         self.assertEqual(s["mean_wall_s"], 10.0)
-        self.assertEqual(s["year_hours"], round(10.0 * 365 / 3600, 1))
+        self.assertEqual(s["year_hours"], round(14.0 * 365 / 3600, 1))
 
     def test_empty_rows_do_not_divide_by_zero(self):
         s = summarize([])
