@@ -27,6 +27,7 @@ from seed_generation.shared.generation_core import (
     DevotionalValidationError,
 )
 from seed_generation.shared.language_length_bounds import get_length_bounds
+from seed_generation.tools.benchmark_report import entry_metrics, failed_entry_metrics
 
 OLLAMA_URL = os.environ.get("OLLAMA_URL", "http://localhost:11434/api/generate")
 OLLAMA_TIMEOUT = int(os.environ.get("OLLAMA_TIMEOUT", "180"))
@@ -96,6 +97,10 @@ def main():
     parser.add_argument("--seed", default=DEFAULT_SEED, help="Path to seed JSON")
     parser.add_argument("--model", default=DEFAULT_MODEL, help="Ollama model tag")
     parser.add_argument("--limit", type=int, default=5, help="Max entries to generate")
+    parser.add_argument(
+        "--report", help="Write per-entry benchmark metrics to this JSON file"
+    )
+    parser.add_argument("--label", default="run", help="Label stored in the report")
     args = parser.parse_args()
 
     with open(args.seed, encoding="utf-8") as f:
@@ -105,6 +110,7 @@ def main():
     print(f"Model: {args.model} | Entries: {len(dates)} | Seed: {args.seed}\n")
 
     completed = {}
+    rows = []
     for i, date_key in enumerate(dates, 1):
         seed_entry = seed[date_key]
         cita = seed_entry["versiculo"]["cita"]
@@ -114,8 +120,9 @@ def main():
         t0 = time.time()
         try:
             result = call_ollama(args.model, prompt)
-        except (urllib.error.URLError, TimeoutError) as e:
+        except (urllib.error.URLError, TimeoutError, ConnectionError) as e:
             print(f"  ERROR — cannot reach Ollama: {e}\n")
+            rows.append(failed_entry_metrics(time.time() - t0, f"unreachable: {e}"))
             continue
         elapsed = time.time() - t0
 
@@ -123,7 +130,9 @@ def main():
             reflexion, oracion = parse_content(result.get("response", ""))
         except ValueError as e:
             print(f"  ERROR — {e}\n  raw: {result.get('response', '')[:300]}\n")
+            rows.append(failed_entry_metrics(elapsed, str(e)))
             continue
+        rows.append(entry_metrics(result, elapsed, reflexion, oracion, MASTER_LANG))
 
         eval_count = result.get("eval_count", 0)
         eval_duration = result.get("eval_duration", 0) / 1e9
@@ -144,6 +153,15 @@ def main():
             continue
 
         print()
+
+    if args.report:
+        with open(args.report, "w", encoding="utf-8") as f:
+            json.dump(
+                {"label": args.label, "model": args.model, "rows": rows},
+                f,
+                ensure_ascii=False,
+                indent=2,
+            )
 
     if not completed:
         print("No devotionals generated.")
