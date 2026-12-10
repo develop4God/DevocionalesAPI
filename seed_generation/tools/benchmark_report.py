@@ -50,6 +50,10 @@ def _mean(values: list[float]) -> float:
 def summarize(rows: list[dict]) -> dict:
     ok = [r for r in rows if r["parsed"]]
     mean_wall = _mean([r["wall_s"] for r in ok])
+    # Failures burn wall time but deliver nothing, so project from total time
+    # per delivered entry.
+    total_wall = sum(r["wall_s"] for r in rows)
+    year_hours = total_wall / len(ok) * DAYS_PER_YEAR / 3600 if ok else 0
     return {
         "entries": len(rows),
         "parsed": len(ok),
@@ -58,7 +62,7 @@ def summarize(rows: list[dict]) -> dict:
         "mean_wall_s": mean_wall,
         "mean_tokens": _mean([r["tokens"] for r in ok]),
         "mean_tok_s": _mean([r["tok_s"] for r in ok]),
-        "year_hours": round(mean_wall * DAYS_PER_YEAR / 3600, 1),
+        "year_hours": round(year_hours, 1),
     }
 
 
@@ -70,7 +74,8 @@ def render_table(summaries: dict[str, dict]) -> str:
     lines = [header, "-" * len(header)]
     for label, s in summaries.items():
         lines.append(
-            f"{label:<22}{s['parsed']}/{s['entries']:<6}{s['in_bounds']:>11}"
+            f"{label:<22}{str(s['parsed']) + '/' + str(s['entries']):>8}"
+            f"{s['in_bounds']:>11}"
             f"{s['mean_wall_s']:>9}{s['mean_tokens']:>8}{s['mean_tok_s']:>8}"
             f"{s['year_hours']:>8}"
         )
@@ -82,7 +87,12 @@ def main(paths: list[str]) -> None:
     for path in paths:
         with open(path, encoding="utf-8") as f:
             report = json.load(f)
-        summaries[report["label"]] = summarize(report["rows"])
+        label = report["label"]
+        if label in summaries:
+            raise ValueError(
+                f"duplicate label {label!r}: pass a distinct --label per run"
+            )
+        summaries[label] = summarize(report["rows"])
     print(render_table(summaries))
 
 

@@ -1,10 +1,21 @@
+import contextlib
+import json
+import os
+import shutil
+import sys
+import tempfile
 import unittest
+from unittest import mock
 
+import seed_generation.test_generate_ollama as harness
 from seed_generation.tools.benchmark_report import (
     entry_metrics,
     failed_entry_metrics,
     render_table,
     summarize,
+)
+from seed_generation.tools.benchmark_report import (
+    main as report_main,
 )
 
 RESULT = {
@@ -69,6 +80,82 @@ class SummaryTest(unittest.TestCase):
         self.assertIn("oracle", table)
         self.assertIn("local", table)
         self.assertEqual(len(table.splitlines()), 4)
+
+
+class YearProjectionTest(unittest.TestCase):
+    def test_failures_cost_time_but_deliver_nothing(self):
+        ok = entry_metrics(RESULT, 10.0, "a", "b", "es")
+        bad = failed_entry_metrics(20.0, "timeout")
+        # 30 s of wall time bought 1 delivered entry
+        self.assertEqual(summarize([ok, bad])["year_hours"], round(30 * 365 / 3600, 1))
+
+    def test_no_successes_gives_zero_projection(self):
+        self.assertEqual(summarize([failed_entry_metrics(5.0, "x")])["year_hours"], 0)
+
+
+class TableAlignmentTest(unittest.TestCase):
+    def test_rows_align_with_header_for_any_digit_count(self):
+        small = summarize([entry_metrics(RESULT, 10.0, "a", "b", "es")])
+        big = dict(small, entries=10, parsed=10)
+        lines = render_table({"a": small, "b": big}).splitlines()
+        self.assertEqual({len(line) for line in lines[2:]}, {len(lines[0])})
+
+
+class MainTest(unittest.TestCase):
+    def _write(self, directory, name, label):
+        path = os.path.join(directory, name)
+        with open(path, "w", encoding="utf-8") as f:
+            json.dump({"label": label, "rows": []}, f)
+        return path
+
+    def test_duplicate_labels_fail_loudly(self):
+        with tempfile.TemporaryDirectory() as d:
+            paths = [self._write(d, "a.json", "run"), self._write(d, "b.json", "run")]
+            with self.assertRaises(ValueError):
+                report_main(paths)
+
+
+class HarnessReportTest(unittest.TestCase):
+    GOOD = {
+        "response": json.dumps({"reflexion": "r" * 50, "oracion": "o" * 50}),
+        "eval_count": 10,
+        "eval_duration": 1_000_000_000,
+    }
+
+    def _run(self, call_side_effect, builder=None):
+        with tempfile.TemporaryDirectory() as d:
+            seed = os.path.join(d, "seed.json")
+            shutil.copy(harness.DEFAULT_SEED, seed)
+            report = os.path.join(d, "r.json")
+            argv = ["x", "--seed", seed, "--limit", "2", "--report", report]
+            with (
+                mock.patch.object(sys, "argv", argv),
+                mock.patch.object(harness, "call_ollama", side_effect=call_side_effect),
+            ):
+                with contextlib.ExitStack() as stack:
+                    if builder is not None:
+                        stack.enter_context(
+                            mock.patch.object(harness, "ContentBuilder", builder)
+                        )
+                    with contextlib.suppress(KeyboardInterrupt):
+                        harness.main()
+            if not os.path.exists(report):
+                return None
+            with open(report, encoding="utf-8") as f:
+                return json.load(f)["rows"]
+
+    def test_report_survives_interrupt(self):
+        rows = self._run([self.GOOD, KeyboardInterrupt()])
+        self.assertIsNotNone(rows)
+        self.assertEqual(len(rows), 1)
+
+    def test_validation_failure_is_a_failed_row(self):
+        failing = mock.Mock()
+        failing.return_value.merge.return_value.build.side_effect = (
+            harness.DevotionalValidationError("bad")
+        )
+        rows = self._run([self.GOOD, self.GOOD], builder=failing)
+        self.assertEqual([r["parsed"] for r in rows], [False, False])
 
 
 if __name__ == "__main__":

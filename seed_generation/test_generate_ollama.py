@@ -111,57 +111,61 @@ def main():
 
     completed = {}
     rows = []
-    for i, date_key in enumerate(dates, 1):
-        seed_entry = seed[date_key]
-        cita = seed_entry["versiculo"]["cita"]
-        print(f"[{i}/{len(dates)}] {date_key} — {cita}")
+    try:
+        for i, date_key in enumerate(dates, 1):
+            seed_entry = seed[date_key]
+            cita = seed_entry["versiculo"]["cita"]
+            print(f"[{i}/{len(dates)}] {date_key} — {cita}")
 
-        prompt = build_prompt(cita, MASTER_LANG)
-        t0 = time.time()
-        try:
-            result = call_ollama(args.model, prompt)
-        except (urllib.error.URLError, TimeoutError, ConnectionError) as e:
-            print(f"  ERROR — cannot reach Ollama: {e}\n")
-            rows.append(failed_entry_metrics(time.time() - t0, f"unreachable: {e}"))
-            continue
-        elapsed = time.time() - t0
+            prompt = build_prompt(cita, MASTER_LANG)
+            t0 = time.time()
+            try:
+                result = call_ollama(args.model, prompt)
+            except (urllib.error.URLError, TimeoutError, ConnectionError) as e:
+                print(f"  ERROR — cannot reach Ollama: {e}\n")
+                rows.append(failed_entry_metrics(time.time() - t0, f"unreachable: {e}"))
+                continue
+            elapsed = time.time() - t0
 
-        try:
-            reflexion, oracion = parse_content(result.get("response", ""))
-        except ValueError as e:
-            print(f"  ERROR — {e}\n  raw: {result.get('response', '')[:300]}\n")
-            rows.append(failed_entry_metrics(elapsed, str(e)))
-            continue
-        rows.append(entry_metrics(result, elapsed, reflexion, oracion, MASTER_LANG))
+            try:
+                reflexion, oracion = parse_content(result.get("response", ""))
+            except ValueError as e:
+                print(f"  ERROR — {e}\n  raw: {result.get('response', '')[:300]}\n")
+                rows.append(failed_entry_metrics(elapsed, str(e)))
+                continue
+            rows.append(entry_metrics(result, elapsed, reflexion, oracion, MASTER_LANG))
 
-        eval_count = result.get("eval_count", 0)
-        eval_duration = result.get("eval_duration", 0) / 1e9
-        tok_s = eval_count / eval_duration if eval_duration else 0
-        print(
-            f"  OK — {elapsed:.1f}s | {eval_count} tokens | {tok_s:.1f} tok/s | "
-            f"reflexion {len(reflexion)} chars | oracion {len(oracion)} chars"
-        )
-
-        try:
-            builder = ContentBuilder(date_key, seed_entry, MASTER_LANG, MASTER_VERSION)
-            devotional = builder.merge(
-                {"reflexion": reflexion, "oracion": oracion}
-            ).build()
-            completed[date_key] = devotional
-        except DevotionalValidationError as e:
-            print(f"  Validation error: {e}")
-            continue
-
-        print()
-
-    if args.report:
-        with open(args.report, "w", encoding="utf-8") as f:
-            json.dump(
-                {"label": args.label, "model": args.model, "rows": rows},
-                f,
-                ensure_ascii=False,
-                indent=2,
+            eval_count = result.get("eval_count", 0)
+            eval_duration = result.get("eval_duration", 0) / 1e9
+            tok_s = eval_count / eval_duration if eval_duration else 0
+            print(
+                f"  OK — {elapsed:.1f}s | {eval_count} tokens | {tok_s:.1f} tok/s | "
+                f"reflexion {len(reflexion)} chars | oracion {len(oracion)} chars"
             )
+
+            try:
+                builder = ContentBuilder(
+                    date_key, seed_entry, MASTER_LANG, MASTER_VERSION
+                )
+                devotional = builder.merge(
+                    {"reflexion": reflexion, "oracion": oracion}
+                ).build()
+                completed[date_key] = devotional
+            except DevotionalValidationError as e:
+                print(f"  Validation error: {e}")
+                rows[-1] = failed_entry_metrics(elapsed, str(e))
+                continue
+
+            print()
+    finally:
+        if args.report:
+            with open(args.report, "w", encoding="utf-8") as f:
+                json.dump(
+                    {"label": args.label, "model": args.model, "rows": rows},
+                    f,
+                    ensure_ascii=False,
+                    indent=2,
+                )
 
     if not completed:
         print("No devotionals generated.")
