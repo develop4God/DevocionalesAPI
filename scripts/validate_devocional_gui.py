@@ -85,6 +85,11 @@ SPANISH_LEAKS = {
     "Dios",
 }
 
+# Words in SPANISH_LEAKS that are also valid in the target language
+LEAK_EXEMPT_BY_LANG = {
+    "fr": {"nombre"},  # "bienfaits sans nombre" = countless blessings
+}
+
 
 # ── Content quality constants (Phase 1) ──────────────────────────────────────
 REFLEXION_MIN_CHARS = 800
@@ -277,9 +282,10 @@ def check_latin(text: str, extra: set) -> tuple[list, dict]:
     return bad, labels
 
 
-def check_spanish_leak(text: str) -> list:
+def check_spanish_leak(text: str, lang: str = "") -> list:
     words = set(re.findall(r"[A-Za-zÁáÉéÍíÓóÚúÑñÜü]+", text))
-    return [w for w in SPANISH_LEAKS if w in words]
+    leaks = SPANISH_LEAKS - LEAK_EXEMPT_BY_LANG.get(lang, set())
+    return [w for w in leaks if w in words]
 
 
 def validate(filepath, lang_override, version_override, expected_min: int = 0):
@@ -455,7 +461,7 @@ def validate(filepath, lang_override, version_override, expected_min: int = 0):
         # Spanish leak check
         if latin_script:
             for field in ["reflexion", "oracion"]:
-                leaks = check_spanish_leak(entry.get(field, ""))
+                leaks = check_spanish_leak(entry.get(field, ""), expected_lang)
                 for word in leaks:
                     spanish_issues.append(f'{date_key} [{field}]: "{word}"')
 
