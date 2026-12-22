@@ -1,7 +1,7 @@
 # Hindi HIOV 2027 — handoff (saved 2026-12-22)
 
 ## State
-- 61 of 366 days: August (Sonnet low writer) and September (Opus low writer). Next: 2027-10-01.
+- 61 of 366 days: August (Sonnet low writer) and September (Opus low writer). Next: 2027-10-01 (not started; waiting for the owner to say go).
 - PR: develop4God/DevocionalesAPI #53, branch `claude/hindi-pilot-2027`, not merged.
 - Ledger: develop4God/devocionales-ai-review, branch `claude/cool-davinci-ugles2`,
   `LangGraph/data/checkpoints/2027_hi_findings_review.jsonl` (force-added; folder is gitignored).
@@ -9,6 +9,10 @@
 
 ## Prayer form (decided)
 Use करें/दें, as readers know it from 2025 and 2026. August prayers were converted.
+
+## Closing phrase (confirmed)
+Every prayer ends with exactly "यीशु के नाम में, आमीन।" ("In Jesus' name, amen"). It is also the
+most common ending in the 2025 and 2026 HIOV corpus (about 3 in 4 prayers). All 61 days use it.
 
 ## Writer (one agent per month, Opus, low effort)
 Seed: `seed_generation/2027/seeds/HI/seed_hi_HIOV_for_2027.json` (use versiculo.cita and .texto).
