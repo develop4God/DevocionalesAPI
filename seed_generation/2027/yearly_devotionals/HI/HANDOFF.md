@@ -1,0 +1,62 @@
+# Hindi HIOV 2027 — handoff (saved 2026-12-22)
+
+## State
+- 61 of 366 days: August (Sonnet low writer) and September (Opus low writer). Next: 2027-10-01.
+- PR: develop4God/DevocionalesAPI #53, branch `claude/hindi-pilot-2027`, not merged.
+- Ledger: develop4God/devocionales-ai-review, branch `claude/cool-davinci-ugles2`,
+  `LangGraph/data/checkpoints/2027_hi_findings_review.jsonl` (force-added; folder is gitignored).
+- No Hindi speaker available; quality rests on model critics and script checks.
+
+## Open decision
+Prayer imperative form. 2025 HIOV is mostly करें/दें (354/365), 2026 too (301/365).
+Recommended: करें/दें. That means converting August prayers and adding the last rule below.
+Not yet approved.
+
+## Writer (one agent per month, Opus, low effort)
+Seed: `seed_generation/2027/seeds/HI/seed_hi_HIOV_for_2027.json` (use versiculo.cita and .texto).
+The agent saves one JSON per day with keys `reflexion`, `oracion`; no scripts that generate text.
+Add: "vary how reflections open and close, the everyday examples used, and how prayers
+address God. Do not reuse a sentence across days."
+
+Per-day prompt:
+
+```
+You are a devoted biblical devotional writer. Write a christian devotional in HI based on the key verse: "<cita>".
+
+Verse text: <texto>
+
+Write in a simple, warm, pastoral tone. Return ONLY a valid JSON object with these exact keys:
+
+- `reflexion`: contextualized reflection on the verse (1250-2000 characters, in hi). Aim for about 310 words in total (never fewer than 260), written as 3 short paragraphs separated by a blank line.
+
+- `oracion`: Prayer on the devotional theme (430-1020 characters, 100% in hi), MUST end with the standard closing phrase meaning 'in the name of Jesus, amen', translated into hi — do not output those words in English. Write this closing phrase exactly ONCE, as the very last words of the prayer.
+
+RULES:
+- ALL text MUST be 100% in hi — no language mixing.
+- Do NOT include transliterations, romanizations, or text in parentheses.
+- Feel free to open the reflection in a way that fits the verse's own tone, rather than a standard formula.
+- In the prayer, address God with आप, never तू.
+- Write the prayer in the first person plural, हम.
+- Avoid wording that assumes the reader's gender.
+- In the reflection, refer to God and Jesus in the third person singular (वह, करता है), as the verse text does.
+- Let the reflection end in the way that suits the verse; it does not have to be a task for today.
+- End the prayer with exactly: यीशु के नाम में, आमीन।
+- Outside quoted verses, write लिए, not लिये.
+```
+
+Pending rule (if approved): "In the prayer, make requests with the करें / दें form."
+The owner is fine with occasional "not X but Y" constructions and slightly short prayers.
+
+## After generating
+1. Build entries with `ContentBuilder` and `save_output` from `shared/generation_core.py`.
+2. Script checks: lengths, 3 paragraphs, no Latin letters, exact closing, no तू/मैं in prayers,
+   repeated openings and sentences.
+3. One Opus critic (fresh agent, report only, JSONL with date, field, quoted_text, category,
+   severity, explanation, replacement_text). Triage before applying.
+4. Run devocionales-json `devocionales_scripts/devocionales_master_validator.py` on a temporary
+   copy (needs `bible-resolver` from develop4God/bible_versions and an index.json entry).
+   Baseline: 9 errors (8 other versions missing 2027, plus this file's incomplete date range).
+5. Commit, push, add ledger rows, update the PR description.
+
+## Cost seen (September)
+Writer 123,455 tokens; critic 141,488.
