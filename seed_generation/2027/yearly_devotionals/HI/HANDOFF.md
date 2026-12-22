@@ -7,10 +7,8 @@
   `LangGraph/data/checkpoints/2027_hi_findings_review.jsonl` (force-added; folder is gitignored).
 - No Hindi speaker available; quality rests on model critics and script checks.
 
-## Open decision
-Prayer imperative form. 2025 HIOV is mostly करें/दें (354/365), 2026 too (301/365).
-Recommended: करें/दें. That means converting August prayers and adding the last rule below.
-Not yet approved.
+## Prayer form (decided)
+Use करें/दें, as readers know it from 2025 and 2026. August prayers were converted.
 
 ## Writer (one agent per month, Opus, low effort)
 Seed: `seed_generation/2027/seeds/HI/seed_hi_HIOV_for_2027.json` (use versiculo.cita and .texto).
@@ -42,9 +40,9 @@ RULES:
 - Let the reflection end in the way that suits the verse; it does not have to be a task for today.
 - End the prayer with exactly: यीशु के नाम में, आमीन।
 - Outside quoted verses, write लिए, not लिये.
+- In the prayer, make requests with the करें / दें form.
 ```
 
-Pending rule (if approved): "In the prayer, make requests with the करें / दें form."
 The owner is fine with occasional "not X but Y" constructions and slightly short prayers.
 
 ## After generating
