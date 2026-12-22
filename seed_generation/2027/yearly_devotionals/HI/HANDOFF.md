@@ -1,8 +1,8 @@
 # Hindi HIOV 2027 — handoff (saved 2026-12-22)
 
 ## State
-- 184 of 366 days: August (Sonnet low writer), September 2027 to January 2028 (Opus low writer).
-  Next: 2028-02-01 (not started; waiting for the owner to say go).
+- 274 of 366 days: August (Sonnet low writer), September 2027 to April 2028 (Opus low writer).
+  Next: 2028-05-01 (not started; waiting for the owner to say go).
 - PR: develop4God/DevocionalesAPI #53, branch `claude/hindi-pilot-2027`, not merged.
 - Ledger: develop4God/devocionales-ai-review, branch `claude/cool-davinci-ugles2`,
   `LangGraph/data/checkpoints/2027_hi_findings_review.jsonl` (force-added; folder is gitignored).
