@@ -2,8 +2,9 @@
 
 ## State
 - 366 of 366 days (complete): August (Sonnet low writer), September 2027 to July 2028 (Opus low writer).
-  Next, only if the owner says so: merge the monthly files into one and publish to devocionales-json.
-  HERV is not started.
+  Annual files HIOV and HERV built (HERV: same reflexion/oracion, texts from seed_hi_HERV_for_2027.json;
+  2027-12-01 cites Acts 14:21-22 because HERV merges the two verses). Published via devocionales-json #151.
+  The annual files are the source of truth now; the raw_*.json monthly files are working copies.
 - PR: develop4God/DevocionalesAPI #53, branch `claude/hindi-pilot-2027`, not merged.
 - Ledger: develop4God/devocionales-ai-review, branch `claude/cool-davinci-ugles2`,
   `LangGraph/data/checkpoints/2027_hi_findings_review.jsonl` (force-added; folder is gitignored).
