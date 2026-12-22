@@ -1,7 +1,8 @@
 # Hindi HIOV 2027 — handoff (saved 2026-12-22)
 
 ## State
-- 61 of 366 days: August (Sonnet low writer) and September (Opus low writer). Next: 2027-10-01 (not started; waiting for the owner to say go).
+- 122 of 366 days: August (Sonnet low writer), September to November (Opus low writer).
+  Next: 2027-12-01 (not started; waiting for the owner to say go).
 - PR: develop4God/DevocionalesAPI #53, branch `claude/hindi-pilot-2027`, not merged.
 - Ledger: develop4God/devocionales-ai-review, branch `claude/cool-davinci-ugles2`,
   `LangGraph/data/checkpoints/2027_hi_findings_review.jsonl` (force-added; folder is gitignored).
@@ -60,5 +61,9 @@ The owner is fine with occasional "not X but Y" constructions and slightly short
    Baseline: 9 errors (8 other versions missing 2027, plus this file's incomplete date range).
 5. Commit, push, add ledger rows, update the PR description.
 
-## Cost seen (September)
-Writer 123,455 tokens; critic 141,488.
+## Cost seen per month (Opus writer and critic)
+Writer 121k-126k tokens; critic 141k-145k. Months can run in parallel (two tested).
+
+## Recurring error to watch
+आपका/आपकी used where अपना/अपनी is needed, in prayers (7 times in November).
+The owner is fine with some repeated formulas.
