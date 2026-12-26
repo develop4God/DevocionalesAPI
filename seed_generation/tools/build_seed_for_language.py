@@ -42,6 +42,24 @@ def _strip_s_prefix(cita: str) -> str:
     return _S_PREFIX.sub(lambda m: m.group(1) or "", cita)
 
 
+def drop_unmatched_brackets(texto: str) -> str:
+    """Remove brackets whose partner is in another verse (textual-variant notes
+    that span verses), keeping the complete pairs that editions print."""
+    unmatched, opened = set(), []
+    for i, char in enumerate(texto):
+        if char == "[":
+            opened.append(i)
+        elif char == "]":
+            if opened:
+                opened.pop()
+            else:
+                unmatched.add(i)
+    unmatched.update(opened)
+    if not unmatched:
+        return texto
+    return "".join(c for i, c in enumerate(texto) if i not in unmatched).strip()
+
+
 def _capitalize_first_letter(texto: str) -> str:
     """Some DBs (e.g. RVR1960_es) store verses that grammatically continue
     from the previous verse in lowercase. Each verse is shown standalone
@@ -85,7 +103,7 @@ def build_seed(source_seed_path: str, db_path: str, lang: str, out_path: str) ->
                 errors.append({"date": date_key, "reference": cita_en, "error": err})
                 continue
             cita = use_published_title(resolver, cita_en, _strip_s_prefix(cita), lang)
-            texto = _capitalize_first_letter(texto)
+            texto = _capitalize_first_letter(drop_unmatched_brackets(texto))
 
             para_meditar = []
             for p in entry["para_meditar"]:
@@ -100,7 +118,9 @@ def build_seed(source_seed_path: str, db_path: str, lang: str, out_path: str) ->
                         "cita": use_published_title(
                             resolver, p["cita"], _strip_s_prefix(r_cita), lang
                         ),
-                        "texto": _capitalize_first_letter(r_texto),
+                        "texto": _capitalize_first_letter(
+                            drop_unmatched_brackets(r_texto)
+                        ),
                     }
                 )
 

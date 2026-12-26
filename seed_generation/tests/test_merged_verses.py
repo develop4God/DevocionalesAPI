@@ -6,7 +6,10 @@ import sqlite3
 import pytest
 from bible_resolver import VerseResolver
 
-from seed_generation.tools.build_seed_for_language import use_published_title
+from seed_generation.tools.build_seed_for_language import (
+    drop_unmatched_brackets,
+    use_published_title,
+)
 from seed_generation.tools.merged_verses import resolve_whole_block
 
 # (book_number, chapter) -> {verse: text}. "" is a merged or omitted verse.
@@ -82,3 +85,18 @@ def test_book_title_follows_the_published_corpus(resolver, language, expected):
     resolver.cursor.execute("INSERT INTO books VALUES (520, 'Mga  Taga\u200aRoma')")
     cita = "Romanos 8:37" if language == "es" else "Roma 8:37"
     assert use_published_title(resolver, "Romans 8:37", cita, language) == expected
+
+
+@pytest.mark.parametrize(
+    "text, expected",
+    [
+        ("lost.] “What do you think", "lost. “What do you think"),
+        ("your will.” [", "your will.”"),
+        ("evil. [For yours] Amen", "evil. [For yours] Amen"),  # a printed pair stays
+        ("] a [b] c [", "a [b] c"),
+        ("plain", "plain"),
+        ("", ""),
+    ],
+)
+def test_unmatched_brackets_are_removed(text, expected):
+    assert drop_unmatched_brackets(text) == expected
