@@ -20,11 +20,14 @@ import json
 import re
 
 from bible_resolver import VerseResolver
+from bible_resolver.book_name_normalizer import normalize_title
+from bible_resolver.resolver import parse_en_ref
 
 from seed_generation.shared.generation_core import (
     build_devotional_seed_entry,
     translate_tags,
 )
+from seed_generation.tools.merged_verses import resolve_whole_block
 
 # Some MyBible-format DBs (e.g. RVR1960_es, ARC_pt) store Gospel/epistle
 # long_names with a denominational "S." (San/Santo/São) prefix — "S. Mateo",
@@ -39,6 +42,24 @@ def _strip_s_prefix(cita: str) -> str:
     return _S_PREFIX.sub(lambda m: m.group(1) or "", cita)
 
 
+def drop_unmatched_brackets(texto: str) -> str:
+    """Remove brackets whose partner is in another verse (textual-variant notes
+    that span verses), keeping the complete pairs that editions print."""
+    unmatched, opened = set(), []
+    for i, char in enumerate(texto):
+        if char == "[":
+            opened.append(i)
+        elif char == "]":
+            if opened:
+                opened.pop()
+            else:
+                unmatched.add(i)
+    unmatched.update(opened)
+    if not unmatched:
+        return texto
+    return "".join(c for i, c in enumerate(texto) if i not in unmatched).strip()
+
+
 def _capitalize_first_letter(texto: str) -> str:
     """Some DBs (e.g. RVR1960_es) store verses that grammatically continue
     from the previous verse in lowercase. Each verse is shown standalone
@@ -46,6 +67,23 @@ def _capitalize_first_letter(texto: str) -> str:
     if not texto:
         return texto
     return texto[0].upper() + texto[1:]
+
+
+# Languages whose published devotionals cite each edition's own book title
+# ("Mga Taga-Roma" in MBB05, "Roma" in ASND), not the resolver's short one.
+_DB_TITLE_LANGUAGES = {"fil"}
+
+
+def use_published_title(
+    resolver: VerseResolver, cita_en: str, cita: str, lang: str
+) -> str:
+    """Swap the book name in ``cita`` for the DB's title where the corpus does."""
+    if lang not in _DB_TITLE_LANGUAGES:
+        return cita
+    book = resolver.books_sot[parse_en_ref(cita_en)[0]]
+    resolver.cursor.execute("SELECT long_name FROM books WHERE book_number=?", (book,))
+    title = normalize_title(resolver.cursor.fetchone()[0])
+    return f"{title} {cita.rsplit(' ', 1)[1]}"
 
 
 def build_seed(source_seed_path: str, db_path: str, lang: str, out_path: str) -> None:
@@ -60,16 +98,16 @@ def build_seed(source_seed_path: str, db_path: str, lang: str, out_path: str) ->
             entry = source[date_key]
 
             cita_en = entry["versiculo"]["cita"]
-            cita, texto, err = resolver.resolve(cita_en)
+            cita, texto, err = resolve_whole_block(resolver, cita_en)
             if err:
                 errors.append({"date": date_key, "reference": cita_en, "error": err})
                 continue
-            cita = _strip_s_prefix(cita)
-            texto = _capitalize_first_letter(texto)
+            cita = use_published_title(resolver, cita_en, _strip_s_prefix(cita), lang)
+            texto = _capitalize_first_letter(drop_unmatched_brackets(texto))
 
             para_meditar = []
             for p in entry["para_meditar"]:
-                r_cita, r_texto, r_err = resolver.resolve(p["cita"])
+                r_cita, r_texto, r_err = resolve_whole_block(resolver, p["cita"])
                 if r_err:
                     errors.append(
                         {"date": date_key, "reference": p["cita"], "error": r_err}
@@ -77,8 +115,12 @@ def build_seed(source_seed_path: str, db_path: str, lang: str, out_path: str) ->
                     continue
                 para_meditar.append(
                     {
-                        "cita": _strip_s_prefix(r_cita),
-                        "texto": _capitalize_first_letter(r_texto),
+                        "cita": use_published_title(
+                            resolver, p["cita"], _strip_s_prefix(r_cita), lang
+                        ),
+                        "texto": _capitalize_first_letter(
+                            drop_unmatched_brackets(r_texto)
+                        ),
                     }
                 )
 
