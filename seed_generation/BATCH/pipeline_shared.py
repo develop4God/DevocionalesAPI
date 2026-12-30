@@ -5,6 +5,7 @@ import re
 import unicodedata
 from typing import Optional
 
+from seed_generation.shared.generation_core import build_prompt as build_core_prompt
 from seed_generation.shared.language_length_bounds import get_length_bounds
 
 # --- Constants ---
@@ -123,9 +124,26 @@ def build_prompt(
     prompt preview). Fireworks batch submission uses build_system_prompt +
     build_user_prompt instead — see their docstrings for why.
     """
-    return "\n\n".join(
-        [_system_body(lang), _user_body(verse_cita, verse_texto, topic)]
-    )
+    return "\n\n".join([_system_body(lang), _user_body(verse_cita, verse_texto, topic)])
+
+
+def build_request_prompt(
+    provider: str,
+    verse_cita: str,
+    lang: str,
+    topic: str | None = None,
+    verse_texto: str | None = None,
+) -> str:
+    """The single-message prompt a provider receives.
+
+    Claude uses the generate_from_seed prompt plus the verse text (and theme or
+    language variant when there is one); other providers keep this module's.
+    """
+    if provider == "anthropic":
+        return build_core_prompt(
+            verse_cita, lang, verse_texto, topic, LANG_LABEL_OVERRIDES.get(lang)
+        )
+    return build_prompt(verse_cita, lang, topic, verse_texto)
 
 
 def build_system_prompt(lang: str) -> str:
@@ -189,11 +207,11 @@ def _system_body(lang: str) -> str:
     )
 
 
-def _user_body(
-    verse_cita: str, verse_texto: str | None, topic: str | None
-) -> str:
+def _user_body(verse_cita: str, verse_texto: str | None, topic: str | None) -> str:
     topic_line = f"\n- Suggested theme: {topic}." if topic else ""
-    verse_block = f'"{verse_cita}"' if not verse_texto else f'"{verse_cita}"\n"{verse_texto}"'
+    verse_block = (
+        f'"{verse_cita}"' if not verse_texto else f'"{verse_cita}"\n"{verse_texto}"'
+    )
     return f"Key verse: {verse_block}{topic_line}"
 
 
@@ -201,7 +219,9 @@ def _user_body(
 def _load_prayer_endings() -> dict:
     import os
 
-    path = os.path.join(os.path.dirname(__file__), "..", "shared", "prayer_endings.json")
+    path = os.path.join(
+        os.path.dirname(__file__), "..", "shared", "prayer_endings.json"
+    )
     try:
         with open(path, encoding="utf-8") as f:
             data = json.load(f)

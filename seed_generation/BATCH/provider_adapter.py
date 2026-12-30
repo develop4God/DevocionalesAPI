@@ -30,6 +30,8 @@ from typing import Optional
 
 import yaml
 
+from seed_generation.shared.anthropic_messages import build_params, parse_message
+
 # ─────────────────────────────────────────────────────────────────────────────
 # Config loader
 # ─────────────────────────────────────────────────────────────────────────────
@@ -73,6 +75,8 @@ class RawResult:
     date_key: str
     raw_text: Optional[str] = None  # None when error
     error: Optional[str] = None  # None when success
+    stop_reason: Optional[str] = None
+    usage: Optional[dict] = None  # token counts, when the provider reports them
 
     @property
     def succeeded(self) -> bool:
@@ -118,6 +122,10 @@ class BaseAdapter(ABC):
         return self._max_tokens
 
     @property
+    def model_cfg(self) -> dict:
+        return self._model_cfg
+
+    @property
     def batch_strategy(self) -> str:
         return self._cfg.get("batch_strategy", "unknown")
 
@@ -143,17 +151,34 @@ class AnthropicAdapter(BaseAdapter):
         self._client = _anthropic.Anthropic(api_key=self._api_key)
         self._poll_interval = provider_cfg["defaults"].get("poll_interval_seconds", 60)
 
+    def _params(self, request: BatchRequest) -> dict:
+        return build_params(
+            request.model_id,
+            request.max_tokens,
+            request.prompt,
+            self._model_cfg.get("effort"),
+        )
+
+    def _to_jsonl_line(self, request: BatchRequest) -> str:
+        """One batch item as sent; also what --dry-run-full shows."""
+        return json.dumps(
+            {"custom_id": request.custom_id, "params": self._params(request)},
+            ensure_ascii=False,
+        )
+
+    def _result(self, date_key: str, message) -> RawResult:
+        reply = parse_message(message)
+        return RawResult(
+            date_key=date_key,
+            raw_text=reply.text,
+            error=reply.error,
+            stop_reason=reply.stop_reason,
+            usage=reply.usage,
+        )
+
     def submit(self, requests: list[BatchRequest]) -> str:
         batch_requests = [
-            {
-                "custom_id": r.custom_id,
-                "params": {
-                    "model": r.model_id,
-                    "max_tokens": r.max_tokens,
-                    "messages": [{"role": "user", "content": r.prompt}],
-                },
-            }
-            for r in requests
+            {"custom_id": r.custom_id, "params": self._params(r)} for r in requests
         ]
         batch = self._client.messages.batches.create(requests=batch_requests)
         print(f"INFO: Anthropic batch submitted — ID: {batch.id}")
@@ -188,8 +213,7 @@ class AnthropicAdapter(BaseAdapter):
         for item in self._client.messages.batches.results(job_id):
             date_key = cid_map.get(item.custom_id, item.custom_id)
             if item.result.type == "succeeded":
-                text = item.result.message.content[0].text.strip()
-                results.append(RawResult(date_key=date_key, raw_text=text))
+                results.append(self._result(date_key, item.result.message))
             else:
                 results.append(
                     RawResult(
@@ -202,15 +226,8 @@ class AnthropicAdapter(BaseAdapter):
     def generate_one(self, request: BatchRequest) -> RawResult:
         """Direct API call for repair/fallback — not a batch."""
         try:
-            response = self._client.messages.create(
-                model=request.model_id,
-                max_tokens=request.max_tokens,
-                messages=[{"role": "user", "content": request.prompt}],
-            )
-            return RawResult(
-                date_key=request.date_key,
-                raw_text=response.content[0].text.strip(),
-            )
+            response = self._client.messages.create(**self._params(request))
+            return self._result(request.date_key, response)
         except Exception as e:
             return RawResult(date_key=request.date_key, error=str(e))
 
@@ -495,9 +512,9 @@ class FireworksAdapter(BaseAdapter):
         self._timeout = provider_cfg["defaults"].get("timeout_seconds", 86_400)
 
     def submit(self, requests: list[BatchRequest]) -> str:
-        from batch_common import chat_request_record, write_jsonl
-
         import tempfile
+
+        from batch_common import chat_request_record, write_jsonl
 
         # Fireworks dataset/job IDs must be lowercase a-z, 0-9, and hyphen only
         # (confirmed by a real 400 "invalid dataset ID" on an underscore-
@@ -520,7 +537,9 @@ class FireworksAdapter(BaseAdapter):
         tmp_path = Path(tempfile.mkstemp(suffix=".jsonl", prefix="fireworks_batch_")[1])
         write_jsonl(tmp_path, records)
 
-        print(f"INFO: Fireworks batch JSONL written — {len(requests)} lines → {tmp_path}")
+        print(
+            f"INFO: Fireworks batch JSONL written — {len(requests)} lines → {tmp_path}"
+        )
         self._client.create_dataset(input_dataset_id, example_count=len(requests))
         self._client.upload(input_dataset_id, tmp_path)
         # output_dataset_id is just a chosen name passed to submit() below —

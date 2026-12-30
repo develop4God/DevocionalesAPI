@@ -26,6 +26,8 @@ from pathlib import Path
 
 import yaml
 
+from seed_generation.shared.anthropic_messages import build_params, parse_message
+
 _PROVIDERS_YML = Path(__file__).parent / "providers.yml"
 
 
@@ -143,17 +145,19 @@ class AnthropicGenerator:
             raise ValueError(f"{cfg['api_key_env']} not set.")
         self._client = anthropic.Anthropic(api_key=key)
         self._model = model
+        # `temperature` is accepted to match the other generators but not sent:
+        # the Claude API no longer takes it.
         self._max_tokens = max_tokens or 4096
-        self._temperature = temperature
 
     def generate(self, prompt: str) -> str:
-        message = self._client.messages.create(
-            model=self._model,
-            max_tokens=self._max_tokens,
-            temperature=self._temperature,
-            messages=[{"role": "user", "content": prompt}],
+        reply = parse_message(
+            self._client.messages.create(
+                **build_params(self._model, self._max_tokens, prompt)
+            )
         )
-        return message.content[0].text
+        if reply.error:
+            raise RuntimeError(f"Claude reply unusable: {reply.error}")
+        return reply.text
 
 
 PROVIDERS = {

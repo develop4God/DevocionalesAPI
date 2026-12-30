@@ -42,8 +42,10 @@ try:
 except ImportError:
     pass
 
-from pipeline_shared import build_prompt, build_system_prompt, build_user_prompt
-from provider_adapter import load_adapter, list_providers, BatchRequest
+from pipeline_shared import build_request_prompt, build_system_prompt, build_user_prompt
+from provider_adapter import BatchRequest, list_providers, load_adapter
+
+from seed_generation.shared.anthropic_messages import cost_usd
 
 _SCRIPT_DIR = Path(__file__).parent
 
@@ -124,7 +126,9 @@ def dry_run(
                 record["system_prompt"] = system_prompt
                 record["prompt"] = build_user_prompt(cita, texto, topic)
             else:
-                record["prompt"] = build_prompt(cita, master_lang, topic, texto)
+                record["prompt"] = build_request_prompt(
+                    provider, cita, master_lang, topic, texto
+                )
             f.write(json.dumps(record, ensure_ascii=False) + "\n")
 
     print(f"✅ Dry-run JSONL → {out_path}")
@@ -140,12 +144,36 @@ def dry_run(
     return str(out_path)
 
 
+# Deliberately generous per-devotional output (text plus low-effort thinking).
+_EST_OUTPUT_TOKENS = 2000
+
+
+def _print_cost_estimate(adapter, prompt: str, entries: int) -> None:
+    """Upper-side estimate from providers.yml prices; no API call."""
+    cfg = adapter.model_cfg
+    if "cost_input_per_mtok" not in cfg:
+        return
+    # One token per character over-counts input for every language used here.
+    usage = {
+        "input_tokens": len(prompt) * entries,
+        "output_tokens": _EST_OUTPUT_TOKENS * entries,
+    }
+    batch = adapter.batch_strategy == "native"
+    print(
+        f"\nTypical cost estimate for {entries} entries: about "
+        f"${cost_usd(usage, cfg, batch=batch):.2f} "
+        f"(assumes {_EST_OUTPUT_TOKENS} output tokens per entry)"
+    )
+
+
 def dry_run_full(
     seed_path: str,
     master_lang: str,
     master_version: str,
     provider: str,
     model_alias: str | None = None,
+    limit: int | None = None,
+    start_date: str | None = None,
 ) -> None:
     """
     Show the exact wire payload for the first seed entry — what the
@@ -159,7 +187,12 @@ def dry_run_full(
     with open(seed_path, encoding="utf-8") as f:
         seed = json.load(f)
 
-    first_date = sorted(seed.keys())[0]
+    dates = [d for d in sorted(seed) if not start_date or d >= start_date]
+    dates = dates[:limit] if limit else dates
+    if not dates:
+        print("ERROR: No seed entries after filtering. Aborting.")
+        sys.exit(1)
+    first_date = dates[0]
     entry = seed[first_date]
     cita = entry["versiculo"]["cita"]
     texto = entry["versiculo"].get("texto", "")
@@ -168,7 +201,7 @@ def dry_run_full(
     req = BatchRequest(
         date_key=first_date,
         custom_id=_safe_custom_id(first_date),
-        prompt=build_prompt(cita, master_lang, topic, texto),
+        prompt=build_request_prompt(provider, cita, master_lang, topic, texto),
         model_id=adapter.model_id,
         max_tokens=adapter.max_tokens,
     )
@@ -198,6 +231,7 @@ def dry_run_full(
     # Show the complete prompt text for the sample entry (not truncated)
     print("\n--- PROMPT TEXT (full) ---")
     print(req.prompt)
+    _print_cost_estimate(adapter, req.prompt, len(dates))
     print(SEP + "\n")
 
 
@@ -271,7 +305,7 @@ def submit_batch(
         prompt = (
             build_user_prompt(cita, texto, topic)
             if use_system_split
-            else build_prompt(cita, master_lang, topic, texto)
+            else build_request_prompt(provider, cita, master_lang, topic, texto)
         )
         requests.append(
             BatchRequest(
@@ -392,6 +426,8 @@ def main():
             master_version=args.version,
             provider=args.provider,
             model_alias=args.model,
+            limit=args.limit,
+            start_date=args.start_date,
         )
         return
 

@@ -73,12 +73,27 @@ def build_devotional_seed_entry(
 # =============================================================================
 
 
-def build_prompt(verse_cita: str, lang: str) -> str:
+def build_prompt(
+    verse_cita: str,
+    lang: str,
+    verse_texto: str | None = None,
+    topic: str | None = None,
+    lang_label: str | None = None,
+) -> str:
+    """The devotional prompt. The optional arguments only add to it: with none of
+    them the text is exactly what the local models were tested with."""
+    header_label = lang_label or lang.upper()
+    label = lang_label or lang
     bounds = get_length_bounds(lang)
+    # Passing the verse text stops the model quoting the edition from memory.
+    text_line = f"\n\nVerse text: {verse_texto}" if verse_texto else ""
+    if topic:
+        text_line += f"\n\nSuggested theme: {topic}."
     return "\n\n".join(
         [
             f"You are a devoted biblical devotional writer. "
-            f'Write a christian devotional in {lang.upper()} based on the key verse: "{verse_cita}".',
+            f'Write a christian devotional in {header_label} based on the key verse: "{verse_cita}".'
+            f"{text_line}",
             "Write in a simple, warm, pastoral tone. "
             + (
                 "State ideas affirmatively — express what is true and present, "
@@ -89,21 +104,21 @@ def build_prompt(verse_cita: str, lang: str) -> str:
             )
             + "Return ONLY a valid JSON object with these exact keys:",
             f"- `reflexion`: contextualized reflection on the verse "
-            f"({bounds.reflexion_min}-{bounds.reflexion_max} characters, in {lang})."
+            f"({bounds.reflexion_min}-{bounds.reflexion_max} characters, in {label})."
             + (f" {bounds.style_hint}" if bounds.style_hint else ""),
             f"- `oracion`: Prayer on the devotional theme "
-            f"({bounds.oracion_min}-{bounds.oracion_max} characters, 100% in {lang}), "
+            f"({bounds.oracion_min}-{bounds.oracion_max} characters, 100% in {label}), "
             + (
                 "MUST end with the standard closing phrase 'in the name of Jesus, amen', "
                 "written in English. "
                 if lang == "en"
                 else f"MUST end with the standard closing phrase meaning "
-                f"'in the name of Jesus, amen', translated into {lang} "
+                f"'in the name of Jesus, amen', translated into {label} "
                 f"— do not output those words in English. "
             )
             + "Write this closing phrase exactly ONCE, as the very last words of the prayer.",
             f"RULES:\n"
-            f"- ALL text MUST be 100% in {lang} — no language mixing.\n"
+            f"- ALL text MUST be 100% in {label} — no language mixing.\n"
             f"- Do NOT include transliterations, romanizations, or text in parentheses.\n"
             f"- Feel free to open the reflection in a way that fits the verse's own tone, "
             f"rather than a standard formula.",
