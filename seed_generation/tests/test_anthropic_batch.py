@@ -17,7 +17,7 @@ from seed_generation.BATCH.pipeline_shared import build_prompt as batch_prompt
 from seed_generation.BATCH.provider_adapter import BatchRequest, load_adapter
 from seed_generation.shared.anthropic_messages import cost_usd
 from seed_generation.shared.generation_core import build_prompt
-from seed_generation.shared.providers import AnthropicGenerator
+from seed_generation.shared.providers import build_generator
 
 # The batch scripts import their siblings by bare module name.
 sys.path.insert(0, str(Path(__file__).parents[1] / "BATCH"))
@@ -150,7 +150,7 @@ class AdapterTests(unittest.TestCase):
         self.assertIn("batch_result_errored", got.error)
 
     def test_generator_skips_thinking_and_sends_no_temperature(self):
-        generator = AnthropicGenerator("claude-sonnet-4-6", temperature=0.3)
+        generator = build_generator("anthropic", "claude-sonnet-4-6")
         generator._client = mock.MagicMock()
         generator._client.messages.create.return_value = message(THINKING, TEXT)
         self.assertEqual(generator.generate("p"), '{"reflexion": "a"}')

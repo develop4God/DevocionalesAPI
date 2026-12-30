@@ -2,11 +2,11 @@
 # Shared utilities for batch pipeline scripts
 import json
 import re
-import unicodedata
 from typing import Optional
 
 from seed_generation.shared.generation_core import build_prompt as build_core_prompt
 from seed_generation.shared.language_length_bounds import get_length_bounds
+from seed_generation.shared.prayer_ending import ends_with_any
 
 # --- Constants ---
 LANG_LABEL_OVERRIDES = {
@@ -230,17 +230,6 @@ def _load_prayer_endings() -> dict:
         return {}
 
 
-def _normalize_word(word: str) -> str:
-    return unicodedata.normalize("NFD", word).encode("ascii", "ignore").decode().lower()
-
-
 def _check_prayer_ending(oracion: str, lang: str) -> bool:
     endings = _load_prayer_endings().get(lang, ["Amen"])
-    clean = oracion.strip().rstrip(".!,;।").strip()
-    words = clean.split()
-    for ending in endings:
-        n = len(ending.split())
-        tail = " ".join(words[-n:]) if len(words) >= n else clean
-        if _normalize_word(ending) == _normalize_word(tail):
-            return True
-    return False
+    return ends_with_any(oracion, endings)

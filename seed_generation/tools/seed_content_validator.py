@@ -36,7 +36,6 @@ import json
 import os
 import re
 import sys
-import unicodedata
 from dataclasses import dataclass, field
 from datetime import datetime
 from pathlib import Path
@@ -48,6 +47,7 @@ from google.genai import types
 
 from seed_generation.shared.consecutive_dup_skip import find_consecutive_duplicate
 from seed_generation.shared.language_length_bounds import get_length_bounds
+from seed_generation.shared.prayer_ending import ends_with_any
 
 # =============================================================================
 # CONFIG
@@ -82,11 +82,6 @@ def _load_prayer_endings() -> dict:
     return _PRAYER_ENDINGS
 
 
-def _normalize_word(word: str) -> str:
-    """Strip accents for accent-insensitive comparison."""
-    return unicodedata.normalize("NFD", word).encode("ascii", "ignore").decode().lower()
-
-
 def _get_amen_phrase(lang: str) -> str:
     """Returns the primary (canonical) Amen phrase for the language."""
     return _load_prayer_endings().get(lang, ["Amen"])[0]
@@ -96,14 +91,7 @@ def check_prayer_ending(oracion: str, lang: str) -> bool:
     """Returns True if oracion ends with a valid Amen variant for lang.
     Handles both single-word (e.g. 'Amen') and multi-word (e.g. 'Siya nawa') endings."""
     endings = _load_prayer_endings().get(lang, ["Amen"])
-    clean = oracion.strip().rstrip(".!,;।").strip()
-    words = clean.split()
-    for ending in endings:
-        n = len(ending.split())
-        tail = " ".join(words[-n:]) if len(words) >= n else clean
-        if _normalize_word(ending) == _normalize_word(tail):
-            return True
-    return False
+    return ends_with_any(oracion, endings)
 
 
 # =============================================================================
@@ -142,7 +130,9 @@ def run_phase1_checks(reflexion: str, oracion: str, lang: str) -> tuple:
     # 1a2. Max length (per-language ceiling — see language_length_bounds package)
     if len(r) > bounds.reflexion_max:
         flags["max_length"] = False
-        issues.append(f"reflexion too long: {len(r)} chars (max {bounds.reflexion_max})")
+        issues.append(
+            f"reflexion too long: {len(r)} chars (max {bounds.reflexion_max})"
+        )
     if len(o) > bounds.oracion_max:
         flags["max_length"] = False
         issues.append(f"oracion too long: {len(o)} chars (max {bounds.oracion_max})")

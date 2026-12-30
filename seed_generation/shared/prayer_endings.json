@@ -3,7 +3,7 @@
   "de": ["Amen"],
   "en": ["Amen"],
   "es": ["Amén"],
-  "hi": ["आमेन"],
+  "hi": ["आमीन", "आमेन"],
   "fr": ["Amen"],
   "pt": ["Amém"],
   "ru": ["Аминь"],
@@ -20,5 +20,5 @@
   "ro": ["Amin", "Amen"],
   "uk": ["Амінь"],
   "la": ["Amen"],
-  "fil": ["Amen"]
+  "fil": ["Amen", "Siya nawa"]
 }

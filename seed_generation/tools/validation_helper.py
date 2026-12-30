@@ -1,11 +1,12 @@
 import json
 import re
-import unicodedata
 from pathlib import Path
 
 # ── thresholds ────────────────────────────────────────────────────────────────
 REFLEXION_MIN = 800
 ORACION_MIN = 150
+
+from seed_generation.shared.prayer_ending import ends_with_any
 
 _PRAYER_ENDINGS_PATH = Path(__file__).parent / ".." / "shared" / "prayer_endings.json"
 _PRAYER_ENDINGS: dict = {}
@@ -25,10 +26,6 @@ def _load_prayer_endings() -> dict:
 
 
 # ── Amén normalizer ───────────────────────────────────────────────────────────
-def _normalize(word: str) -> str:
-    return unicodedata.normalize("NFD", word).encode("ascii", "ignore").decode().lower()
-
-
 # ── validator (with Amén fix applied) ─────────────────────────────────────────
 def run_checks(oracion: str, reflexion: str, lang: str = "de") -> list[str]:
     issues = []
@@ -41,9 +38,8 @@ def run_checks(oracion: str, reflexion: str, lang: str = "de") -> list[str]:
         issues.append(f"oracion too short: {len(oracion.strip())} chars")
 
     # 2. Ends with Amen (accent-normalised)
-    last_word = oracion.strip().rstrip(".!,;").split()[-1]
-    if not any(_normalize(e) == _normalize(last_word) for e in endings):
-        issues.append(f"does not end with Amen — last word: '{last_word}'")
+    if not ends_with_any(oracion, endings):
+        issues.append(f"does not end with Amen: '{oracion.strip()[-20:]}'")
 
     # 3. Double Amen artifact
     tail_matches = list(re.finditer(r"\bAm[eé]n\b", oracion[-120:], re.IGNORECASE))

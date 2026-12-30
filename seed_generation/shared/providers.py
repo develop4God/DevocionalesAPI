@@ -133,7 +133,6 @@ class AnthropicGenerator:
     def __init__(
         self,
         model: str,
-        temperature: float,
         api_key: str | None = None,
         max_tokens: int | None = None,
     ):
@@ -145,8 +144,6 @@ class AnthropicGenerator:
             raise ValueError(f"{cfg['api_key_env']} not set.")
         self._client = anthropic.Anthropic(api_key=key)
         self._model = model
-        # `temperature` is accepted to match the other generators but not sent:
-        # the Claude API no longer takes it.
         self._max_tokens = max_tokens or 4096
 
     def generate(self, prompt: str) -> str:
@@ -167,6 +164,9 @@ PROVIDERS = {
     "anthropic": AnthropicGenerator,
 }
 
+# The Claude API no longer accepts `temperature`.
+_NO_TEMPERATURE_PROVIDERS = frozenset({"anthropic"})
+
 
 def build_generator(provider: str, model_alias: str | None = None):
     """Construct a Generator for `provider`, resolving `model_alias` via providers.yml.
@@ -179,12 +179,15 @@ def build_generator(provider: str, model_alias: str | None = None):
     if cls is None:
         raise ValueError(f"Unknown provider {provider!r}. Available: {list(PROVIDERS)}")
     model_cfg = resolve_model(provider, model_alias)
-    if model_cfg.get("temperature") is None:
+    takes_temperature = provider not in _NO_TEMPERATURE_PROVIDERS
+    if takes_temperature and model_cfg.get("temperature") is None:
         raise ValueError(
             f"No temperature configured for {provider}/{model_alias or 'default'} — "
             "add `temperature:` to its entry in providers.yml (no implicit default)."
         )
-    kwargs = {"model": model_cfg["model_id"], "temperature": model_cfg["temperature"]}
+    kwargs = {"model": model_cfg["model_id"]}
+    if takes_temperature:
+        kwargs["temperature"] = model_cfg["temperature"]
     if model_cfg.get("supports_thinking"):
         kwargs["thinking_enabled"] = model_cfg.get("thinking_enabled", False)
     return cls(**kwargs)

@@ -82,7 +82,6 @@ providers:
     models:
       claude-sonnet-4-6:
         model_id: claude-sonnet-4-6
-        temperature: 0.3  # placeholder — not yet tested for this model
         max_tokens: 4096
         supports_thinking: false
     defaults:

@@ -60,6 +60,27 @@ def drop_unmatched_brackets(texto: str) -> str:
     return "".join(c for i, c in enumerate(texto) if i not in unmatched).strip()
 
 
+# Chinese editions split some textual notes across verses, so a verse can carry
+# only the start or the end of one. Complete notes are printed text and stay.
+_SPLIT_NOTE_PATTERNS = (
+    re.compile(r"[（﹙][^）﹚]*(?:抄本|古卷)[^）﹚]*$"),  # note starts here
+    re.compile(r"^节：[^﹚）]*[﹚）]\s*"),  # note ends here
+    re.compile(r"^〔有古卷在此有[^〕]*〕」?\s*"),  # omitted verse: only its note
+)
+
+
+def drop_split_variant_notes(texto: str) -> str:
+    for pattern in _SPLIT_NOTE_PATTERNS:
+        texto = pattern.sub("", texto)
+    return texto.strip()
+
+
+def _clean_verse_text(texto: str) -> str:
+    return _capitalize_first_letter(
+        drop_split_variant_notes(drop_unmatched_brackets(texto))
+    )
+
+
 def _capitalize_first_letter(texto: str) -> str:
     """Some DBs (e.g. RVR1960_es) store verses that grammatically continue
     from the previous verse in lowercase. Each verse is shown standalone
@@ -103,7 +124,7 @@ def build_seed(source_seed_path: str, db_path: str, lang: str, out_path: str) ->
                 errors.append({"date": date_key, "reference": cita_en, "error": err})
                 continue
             cita = use_published_title(resolver, cita_en, _strip_s_prefix(cita), lang)
-            texto = _capitalize_first_letter(drop_unmatched_brackets(texto))
+            texto = _clean_verse_text(texto)
 
             para_meditar = []
             for p in entry["para_meditar"]:
@@ -118,9 +139,7 @@ def build_seed(source_seed_path: str, db_path: str, lang: str, out_path: str) ->
                         "cita": use_published_title(
                             resolver, p["cita"], _strip_s_prefix(r_cita), lang
                         ),
-                        "texto": _capitalize_first_letter(
-                            drop_unmatched_brackets(r_texto)
-                        ),
+                        "texto": _clean_verse_text(r_texto),
                     }
                 )
 
