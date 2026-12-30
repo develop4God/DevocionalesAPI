@@ -11,7 +11,18 @@ BOUNDS = LengthBounds(
     oracion_min=155,
     oracion_max=240,
     style_hint=(
-        "Write both fields in Simplified Chinese (简体中文), "
-        "and end the prayer with 阿们."
+        "Write both fields in Simplified Chinese (简体中文). "
+        "Write the reflection as one paragraph of about 345 characters. "
+        "Do not open with a quotation from the verse or with its reference: start "
+        "with an everyday situation, a question to the reader, the setting of the "
+        "passage, or a plain statement about God, whichever suits the verse. "
+        "Paraphrase the verse instead of quoting its wording. "
+        "Address God as 你, never 祢 or 您. "
+        "The reflection does not have to end with an invitation for today."
+    ),
+    prayer_hint=(
+        "Aim for about 190 characters. Pray together with the reader as 我们. "
+        "End with whichever of these closings fits best: 奉耶稣基督的名祷告，阿们。 "
+        "奉主耶稣的名祷告，阿们。 在耶稣基督的名里祷告，阿们。"
     ),
 )

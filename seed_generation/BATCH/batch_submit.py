@@ -46,6 +46,7 @@ from pipeline_shared import build_request_prompt, build_system_prompt, build_use
 from provider_adapter import BatchRequest, list_providers, load_adapter
 
 from seed_generation.shared.anthropic_messages import cost_usd
+from seed_generation.shared.generation_core import check_seed_ids
 
 _SCRIPT_DIR = Path(__file__).parent
 
@@ -286,6 +287,8 @@ def submit_batch(
     if total == 0:
         print("ERROR: No seed entries after filtering. Aborting.")
         sys.exit(1)
+
+    check_seed_ids(seed, all_dates, master_version, master_lang)
 
     # ── Build BatchRequest objects ─────────────────────────────────────────
     # Fireworks supports a job-level system_prompt shared across every

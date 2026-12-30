@@ -22,6 +22,7 @@ import re
 import tempfile
 from dataclasses import dataclass
 from datetime import datetime
+from functools import lru_cache
 from typing import Protocol
 
 from seed_generation.shared.id_integrity import id_has_language
@@ -39,6 +40,30 @@ def _load_tags_master() -> dict:
         with open(_TAGS_MASTER_PATH, encoding="utf-8") as f:
             _tags_master_cache = json.load(f)["tags"]
     return _tags_master_cache
+
+
+_ID_CODES_PATH = os.path.join(
+    os.path.dirname(os.path.abspath(__file__)), "id_codes.json"
+)
+
+
+@lru_cache(maxsize=1)
+def _load_id_codes() -> dict:
+    with open(_ID_CODES_PATH, encoding="utf-8") as f:
+        return json.load(f)
+
+
+def _latin_id_parts(cita: str, version: str, lang: str) -> tuple[str, str]:
+    """Swap the book name and version for their Latin codes, where lang has them."""
+    codes = _load_id_codes().get(lang)
+    if not codes:
+        return cita, version
+    book, reference = [*cita.rsplit(maxsplit=1), "", ""][:2]
+    if book not in codes["books"] or version not in codes["versions"]:
+        raise DevotionalValidationError(
+            f"no Latin id code for {cita!r} / {version!r} ({lang})"
+        )
+    return codes["books"][book] + reference, codes["versions"][version]
 
 
 def _normalize_tag(tag: str) -> str:
@@ -116,7 +141,8 @@ def build_prompt(
                 f"'in the name of Jesus, amen', translated into {label} "
                 f"— do not output those words in English. "
             )
-            + "Write this closing phrase exactly ONCE, as the very last words of the prayer.",
+            + "Write this closing phrase exactly ONCE, as the very last words of the prayer."
+            + (f" {bounds.prayer_hint}" if bounds.prayer_hint else ""),
             f"RULES:\n"
             f"- ALL text MUST be 100% in {label} — no language mixing.\n"
             f"- Do NOT include transliterations, romanizations, or text in parentheses.\n"
@@ -163,21 +189,29 @@ def build_versiculo_string(cita: str, texto: str, version: str) -> str:
 def build_devotional_id(cita: str, version: str, date: str, lang: str) -> str:
     """Id = book+chapter+verses + version + YYYYMMDD (+ language code).
 
-    From LANGUAGE_ID_FROM_DATE on, the language suffix keeps ids unique across
+    From LANGUAGE_ID_FROM_DATE on, languages listed in id_codes.json use Latin
+    book names and version codes, and the language suffix keeps ids unique across
     language files that share a version code and spell a book alike (e.g.
     es/NVI and pt/NVI "1 Pedro"). Earlier content keeps the shipped format.
     """
-    id_part = re.sub(r"[\s:.\-]+", "", cita)
     date_compact = date.replace("-", "")
     if not id_has_language(date):
-        return id_part + version + date_compact
+        return re.sub(r"[\s:.\-]+", "", cita) + version + date_compact
     if not lang:
         raise ValueError("lang is required to build a devotional id")
+    cita, version = _latin_id_parts(cita, version, lang)
+    id_part = re.sub(r"[\s:.\-]+", "", cita)
     return id_part + version + date_compact + lang
 
 
 class DevotionalValidationError(ValueError):
     pass
+
+
+def check_seed_ids(seed: dict, dates: list, version: str, lang: str) -> None:
+    """Fail on an entry whose id cannot be built, before a model is paid for it."""
+    for date in dates:
+        build_devotional_id(seed[date]["versiculo"]["cita"], version, date, lang)
 
 
 class ContentBuilder:
