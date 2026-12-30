@@ -22,6 +22,7 @@ import re
 import tempfile
 from dataclasses import dataclass
 from datetime import datetime
+from functools import lru_cache
 from typing import Protocol
 
 from seed_generation.shared.id_integrity import id_has_language
@@ -39,6 +40,27 @@ def _load_tags_master() -> dict:
         with open(_TAGS_MASTER_PATH, encoding="utf-8") as f:
             _tags_master_cache = json.load(f)["tags"]
     return _tags_master_cache
+
+
+_ID_CODES_PATH = os.path.join(
+    os.path.dirname(os.path.abspath(__file__)), "id_codes.json"
+)
+
+
+@lru_cache(maxsize=1)
+def _load_id_codes() -> dict:
+    with open(_ID_CODES_PATH, encoding="utf-8") as f:
+        return json.load(f)
+
+
+def _id_version(version: str, lang: str) -> str:
+    """Swap the version name for its Latin code, where lang has one."""
+    codes = _load_id_codes().get(lang)
+    if not codes:
+        return version
+    if version not in codes["versions"]:
+        raise DevotionalValidationError(f"no id code for {version!r} ({lang})")
+    return codes["versions"][version]
 
 
 def _normalize_tag(tag: str) -> str:
@@ -73,42 +95,89 @@ def build_devotional_seed_entry(
 # =============================================================================
 
 
-def build_prompt(verse_cita: str, lang: str) -> str:
-    bounds = get_length_bounds(lang)
+def build_prompt(
+    verse_cita: str,
+    lang: str,
+    verse_texto: str | None = None,
+    topic: str | None = None,
+    lang_label: str | None = None,
+) -> str:
+    """The devotional prompt. The optional arguments only add to it: with none of
+    them the text is exactly what the local models were tested with."""
+    header_label = lang_label or lang.upper()
     return "\n\n".join(
         [
             f"You are a devoted biblical devotional writer. "
-            f'Write a christian devotional in {lang.upper()} based on the key verse: "{verse_cita}".',
-            "Write in a simple, warm, pastoral tone. "
-            + (
-                "State ideas affirmatively — express what is true and present, "
-                "not what is absent, false, or being denied. "
-                "Avoid 'not X, but Y' style contrast constructions,"
-                if bounds.avoid_contrast_rule
-                else ""
-            )
-            + "Return ONLY a valid JSON object with these exact keys:",
-            f"- `reflexion`: contextualized reflection on the verse "
-            f"({bounds.reflexion_min}-{bounds.reflexion_max} characters, in {lang})."
-            + (f" {bounds.style_hint}" if bounds.style_hint else ""),
-            f"- `oracion`: Prayer on the devotional theme "
-            f"({bounds.oracion_min}-{bounds.oracion_max} characters, 100% in {lang}), "
-            + (
-                "MUST end with the standard closing phrase 'in the name of Jesus, amen', "
-                "written in English. "
-                if lang == "en"
-                else f"MUST end with the standard closing phrase meaning "
-                f"'in the name of Jesus, amen', translated into {lang} "
-                f"— do not output those words in English. "
-            )
-            + "Write this closing phrase exactly ONCE, as the very last words of the prayer.",
-            f"RULES:\n"
-            f"- ALL text MUST be 100% in {lang} — no language mixing.\n"
-            f"- Do NOT include transliterations, romanizations, or text in parentheses.\n"
-            f"- Feel free to open the reflection in a way that fits the verse's own tone, "
-            f"rather than a standard formula.",
+            f'Write a christian devotional in {header_label} based on the key verse: "{verse_cita}".'
+            f"{_verse_context(verse_texto, topic)}",
+            *_instructions(lang, lang_label or lang),
         ]
     )
+
+
+def build_prompt_parts(
+    verse_cita: str,
+    lang: str,
+    verse_texto: str | None = None,
+    topic: str | None = None,
+    lang_label: str | None = None,
+) -> tuple[str, str]:
+    """build_prompt split into (fixed instructions, this verse), so that a provider
+    can cache the part that is identical for every day of a language."""
+    header_label = lang_label or lang.upper()
+    system = "\n\n".join(
+        [
+            f"You are a devoted biblical devotional writer. "
+            f"Write a christian devotional in {header_label} based on the key verse "
+            f"given by the user.",
+            *_instructions(lang, lang_label or lang),
+        ]
+    )
+    user = f'Key verse: "{verse_cita}"{_verse_context(verse_texto, topic)}'
+    return system, user
+
+
+def _verse_context(verse_texto: str | None, topic: str | None) -> str:
+    # Passing the verse text stops the model quoting the edition from memory.
+    text = f"\n\nVerse text: {verse_texto}" if verse_texto else ""
+    if topic:
+        text += f"\n\nSuggested theme: {topic}."
+    return text
+
+
+def _instructions(lang: str, label: str) -> list[str]:
+    bounds = get_length_bounds(lang)
+    return [
+        "Write in a simple, warm, pastoral tone. "
+        + (
+            "State ideas affirmatively — express what is true and present, "
+            "not what is absent, false, or being denied. "
+            "Avoid 'not X, but Y' style contrast constructions,"
+            if bounds.avoid_contrast_rule
+            else ""
+        )
+        + "Return ONLY a valid JSON object with these exact keys:",
+        f"- `reflexion`: contextualized reflection on the verse "
+        f"({bounds.reflexion_min}-{bounds.reflexion_max} characters, in {label})."
+        + (f" {bounds.style_hint}" if bounds.style_hint else ""),
+        f"- `oracion`: Prayer on the devotional theme "
+        f"({bounds.oracion_min}-{bounds.oracion_max} characters, 100% in {label}), "
+        + (
+            "MUST end with the standard closing phrase 'in the name of Jesus, amen', "
+            "written in English. "
+            if lang == "en"
+            else f"MUST end with the standard closing phrase meaning "
+            f"'in the name of Jesus, amen', translated into {label} "
+            f"— do not output those words in English. "
+        )
+        + "Write this closing phrase exactly ONCE, as the very last words of the prayer."
+        + (f" {bounds.prayer_hint}" if bounds.prayer_hint else ""),
+        f"RULES:\n"
+        f"- ALL text MUST be 100% in {label} — no language mixing.\n"
+        f"- Do NOT include transliterations, romanizations, or text in parentheses.\n"
+        f"- Feel free to open the reflection in a way that fits the verse's own tone, "
+        f"rather than a standard formula.",
+    ]
 
 
 def parse_content(raw_text: str) -> tuple[str, str]:
@@ -148,21 +217,29 @@ def build_versiculo_string(cita: str, texto: str, version: str) -> str:
 def build_devotional_id(cita: str, version: str, date: str, lang: str) -> str:
     """Id = book+chapter+verses + version + YYYYMMDD (+ language code).
 
-    From LANGUAGE_ID_FROM_DATE on, the language suffix keeps ids unique across
+    From LANGUAGE_ID_FROM_DATE on, languages listed in id_codes.json use a Latin
+    version code, and the language suffix keeps ids unique across
     language files that share a version code and spell a book alike (e.g.
     es/NVI and pt/NVI "1 Pedro"). Earlier content keeps the shipped format.
     """
-    id_part = re.sub(r"[\s:.\-]+", "", cita)
     date_compact = date.replace("-", "")
     if not id_has_language(date):
-        return id_part + version + date_compact
+        return re.sub(r"[\s:.\-]+", "", cita) + version + date_compact
     if not lang:
         raise ValueError("lang is required to build a devotional id")
+    version = _id_version(version, lang)
+    id_part = re.sub(r"[\s:.\-]+", "", cita)
     return id_part + version + date_compact + lang
 
 
 class DevotionalValidationError(ValueError):
     pass
+
+
+def check_seed_ids(seed: dict, dates: list, version: str, lang: str) -> None:
+    """Fail on an entry whose id cannot be built, before a model is paid for it."""
+    for date in dates:
+        build_devotional_id(seed[date]["versiculo"]["cita"], version, date, lang)
 
 
 class ContentBuilder:

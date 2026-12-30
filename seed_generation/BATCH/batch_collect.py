@@ -41,18 +41,21 @@ from pipeline_shared import (
 )
 from provider_adapter import BatchRequest, RawResult, load_adapter
 
+from seed_generation.shared.anthropic_messages import usage_report
 from seed_generation.shared.consecutive_dup_skip import find_consecutive_duplicate
 from seed_generation.shared.generation_core import (
     ContentBuilder,
     DevotionalValidationError,
 )
 from seed_generation.shared.language_length_bounds import get_length_bounds
+from seed_generation.shared.prayer_ending import count_endings
 
 _SCRIPT_DIR = Path(__file__).parent
 
 # ─────────────────────────────────────────────────────────────────────────────
 # Phase 1 local validation  (identical logic to original collect)
 # ─────────────────────────────────────────────────────────────────────────────
+
 
 def run_phase1(reflexion: str, oracion: str, lang: str) -> tuple[bool, list[str]]:
     issues = []
@@ -76,10 +79,7 @@ def run_phase1(reflexion: str, oracion: str, lang: str) -> tuple[bool, list[str]
         issues.append(f"prayer_ending: last word '{last}' — expected one of {endings}")
 
     # double amen (last 120 chars)
-    tail = o[-120:].lower()
-    amen_variants = ["amen", "amén", "amem", "amim", "amin"]
-    amen_count = sum(tail.count(v) for v in amen_variants)
-    if amen_count >= 2:
+    if count_endings(o, _load_prayer_endings().get(lang, ["Amen"])) >= 2:
         issues.append("double_amen: duplicate Amen artifact detected in closing")
 
     dup_r = find_consecutive_duplicate(r, lang)
@@ -371,6 +371,30 @@ def load_state(path: str) -> dict:
 # ─────────────────────────────────────────────────────────────────────────────
 
 
+def _save_usage_report(
+    results: list, adapter, state: dict, batch: bool | None = None
+) -> None:
+    """Audit trail: tokens, stop reason and cost of each request that has them."""
+    rows = [
+        {"date": r.date_key, "stop_reason": r.stop_reason, **r.usage}
+        for r in results
+        if r.usage
+    ]
+    if not rows:
+        return
+    if batch is None:
+        batch = adapter.batch_strategy == "native"
+    report = usage_report(state.get("model_id"), rows, adapter.model_cfg, batch)
+    ts = datetime.now().strftime("%Y%m%d_%H%M%S")
+    path = Path(state["output_dir"]) / (
+        f"batch_usage_{state['master_lang']}_{state['master_version']}_"
+        f"{state['provider']}_{ts}.json"
+    )
+    _save_json(report, path)
+    cost = f"  cost ${report['cost_usd']:.4f}" if "cost_usd" in report else ""
+    print(f"INFO: usage → {path}{cost}")
+
+
 def collect(state_path: str) -> None:
     state = load_state(state_path)
 
@@ -416,6 +440,8 @@ def collect(state_path: str) -> None:
     )
     print(_c(_box_row(""), _CYAN))
     raw_results: list[RawResult] = adapter.collect(job_id, requests)
+
+    _save_usage_report(raw_results, adapter, state)
 
     # ── Process results ────────────────────────────────────────────────────
     completed: dict[str, dict] = {}

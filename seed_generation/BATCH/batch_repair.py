@@ -33,15 +33,25 @@ try:
 except ImportError:
     pass
 
-from pipeline_shared import repair_json, build_prompt
-from provider_adapter import load_adapter, BatchRequest
-from batch_collect import build_devotional, run_phase1
+from batch_collect import _save_usage_report, build_devotional, run_phase1
+from pipeline_shared import build_request_prompt, repair_json
+from provider_adapter import BatchRequest, load_adapter
 
 _SCRIPT_DIR = Path(__file__).parent
 
 
 def _safe_custom_id(date_key: str) -> str:
     return re.sub(r"[^a-zA-Z0-9_-]", "_", date_key)[:64]
+
+
+def _repair_model_alias(
+    state: dict, provider: str, model_alias: str | None
+) -> str | None:
+    """An explicit --model wins; else reuse the submitted one on the same provider."""
+    if model_alias or provider != state["provider"]:
+        return model_alias
+    saved = state.get("model_alias")
+    return None if saved == "default" else saved
 
 
 def _load_existing_devotionals(path: str, lang: str) -> dict[str, dict]:
@@ -110,7 +120,7 @@ def repair(
         return
 
     # ── Adapter ────────────────────────────────────────────────────────────
-    adapter = load_adapter(provider, model_alias)
+    adapter = load_adapter(provider, _repair_model_alias(state, provider, model_alias))
     print(f"INFO: Using {provider} / {adapter.model_id} for repair\n")
 
     # ── Anthropic: try re-fetching original batch first ────────────────────
@@ -119,7 +129,6 @@ def repair(
 
     if original_provider == "anthropic" and provider == "anthropic":
         job_id = state["job_id"]
-        cid_map = {_safe_custom_id(d): d for d in repair_dates}
         requests_for_collect = [
             BatchRequest(
                 date_key=d,
@@ -136,6 +145,9 @@ def repair(
         still_failed = []
         for result in raw_results:
             date_key = result.date_key
+            # The batch returns every date; keep the good and hand-edited ones.
+            if date_key not in repair_dates:
+                continue
             if not result.succeeded:
                 still_failed.append(date_key)
                 continue
@@ -172,6 +184,7 @@ def repair(
 
     # ── Direct API fallback for all remaining ─────────────────────────────
     api_generated: dict[str, dict] = {}
+    api_results: list = []
     if still_failed:
         print(
             f"\nRegenerating {len(still_failed)} dates via direct API ({provider})..."
@@ -188,13 +201,15 @@ def repair(
             request = BatchRequest(
                 date_key=date_key,
                 custom_id=_safe_custom_id(date_key),
-                prompt=build_prompt(cita, master_lang, topic, texto),
+                prompt=build_request_prompt(provider, cita, master_lang, topic, texto),
                 model_id=adapter.model_id,
+                max_tokens=adapter.max_tokens,
             )
 
             devo = None
             for attempt in range(1, max_retries + 1):
                 result = adapter.generate_one(request)
+                api_results.append(result)
                 if not result.succeeded:
                     print(f"    [RETRY {attempt}] {date_key} — {result.error}")
                     time.sleep(3 * attempt)
@@ -238,6 +253,18 @@ def repair(
                 print(f"  API ❌ {date_key} — gave up after {max_retries} attempts")
 
             time.sleep(0.3)  # rate limit courtesy pause
+
+    _save_usage_report(
+        api_results,
+        adapter,
+        {
+            **state,
+            "provider": provider,
+            "model_id": adapter.model_id,
+            "output_dir": str(Path(output_path).parent),
+        },
+        batch=False,
+    )
 
     # ── Merge ──────────────────────────────────────────────────────────────
     merged = {**completed, **repaired, **api_generated}

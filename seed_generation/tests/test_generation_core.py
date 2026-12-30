@@ -21,6 +21,7 @@ from seed_generation.shared.generation_core import (
     DevotionalValidationError,
     build_devotional_id,
     build_devotional_seed_entry,
+    check_seed_ids,
     checkpoint_path_for,
     checkpoint_status,
     pending_dates,
@@ -351,6 +352,36 @@ class TestBuildDevotionalId(unittest.TestCase):
         self.assertEqual(
             build_devotional_id("1 Pedro 1:6-7", "NVI", "2027-07-31", "pt"),
             "1Pedro167NVI20270731",
+        )
+
+
+class TestChineseIdUsesLatinVersionCode(unittest.TestCase):
+    def test_chinese_book_name_with_latin_version_code(self):
+        self.assertEqual(
+            build_devotional_id("希伯来书 13:6", "和合本1919", "2027-08-01", "zh"),
+            "希伯来书136CUV191920270801zh",
+        )
+
+    def test_second_version_and_numbered_book(self):
+        self.assertEqual(
+            build_devotional_id("约翰壹书 1:8-9", "新译本", "2027-08-01", "zh"),
+            "约翰壹书189CNV20270801zh",
+        )
+
+    def test_unmapped_version_is_a_validation_error(self):
+        with self.assertRaises(DevotionalValidationError):
+            build_devotional_id("希伯来书 1:1", "CUV1919", "2027-08-01", "zh")
+
+    def test_seed_check_rejects_before_any_paid_call(self):
+        seed = {"2027-08-01": {"versiculo": {"cita": "希伯来书 13:6"}}}
+        check_seed_ids(seed, ["2027-08-01"], "和合本1919", "zh")
+        with self.assertRaises(DevotionalValidationError):
+            check_seed_ids(seed, ["2027-08-01"], "CNVS", "zh")
+
+    def test_shipped_dates_keep_their_format(self):
+        self.assertEqual(
+            build_devotional_id("希伯来书 3:1", "和合本1919", "2026-08-01", "zh"),
+            "希伯来书31和合本191920260801",
         )
 
 

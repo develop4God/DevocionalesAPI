@@ -1,11 +1,8 @@
 import json
-import re
-import unicodedata
 from pathlib import Path
 
-# ── thresholds ────────────────────────────────────────────────────────────────
-REFLEXION_MIN = 800
-ORACION_MIN = 150
+from seed_generation.shared.language_length_bounds import get_length_bounds
+from seed_generation.shared.prayer_ending import count_endings, ends_with_any
 
 _PRAYER_ENDINGS_PATH = Path(__file__).parent / ".." / "shared" / "prayer_endings.json"
 _PRAYER_ENDINGS: dict = {}
@@ -24,30 +21,24 @@ def _load_prayer_endings() -> dict:
     return _PRAYER_ENDINGS
 
 
-# ── Amén normalizer ───────────────────────────────────────────────────────────
-def _normalize(word: str) -> str:
-    return unicodedata.normalize("NFD", word).encode("ascii", "ignore").decode().lower()
-
-
 # ── validator (with Amén fix applied) ─────────────────────────────────────────
 def run_checks(oracion: str, reflexion: str, lang: str = "de") -> list[str]:
     issues = []
     endings = _load_prayer_endings().get(lang, ["Amen"])
 
     # 1. Min length
-    if len(reflexion.strip()) < REFLEXION_MIN:
+    bounds = get_length_bounds(lang)
+    if len(reflexion.strip()) < bounds.reflexion_min:
         issues.append(f"reflexion too short: {len(reflexion.strip())} chars")
-    if len(oracion.strip()) < ORACION_MIN:
+    if len(oracion.strip()) < bounds.oracion_min:
         issues.append(f"oracion too short: {len(oracion.strip())} chars")
 
     # 2. Ends with Amen (accent-normalised)
-    last_word = oracion.strip().rstrip(".!,;").split()[-1]
-    if not any(_normalize(e) == _normalize(last_word) for e in endings):
-        issues.append(f"does not end with Amen — last word: '{last_word}'")
+    if not ends_with_any(oracion, endings):
+        issues.append(f"does not end with Amen: '{oracion.strip()[-20:]}'")
 
     # 3. Double Amen artifact
-    tail_matches = list(re.finditer(r"\bAm[eé]n\b", oracion[-120:], re.IGNORECASE))
-    if len(tail_matches) >= 2:
+    if count_endings(oracion, endings) >= 2:
         issues.append("double Amen artifact in closing")
 
     # 4. Consecutive duplicate words — oracion

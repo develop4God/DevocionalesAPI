@@ -26,6 +26,8 @@ from pathlib import Path
 
 import yaml
 
+from seed_generation.shared.anthropic_messages import build_params, parse_message
+
 _PROVIDERS_YML = Path(__file__).parent / "providers.yml"
 
 
@@ -131,7 +133,6 @@ class AnthropicGenerator:
     def __init__(
         self,
         model: str,
-        temperature: float,
         api_key: str | None = None,
         max_tokens: int | None = None,
     ):
@@ -144,16 +145,19 @@ class AnthropicGenerator:
         self._client = anthropic.Anthropic(api_key=key)
         self._model = model
         self._max_tokens = max_tokens or 4096
-        self._temperature = temperature
+        # Kept for the caller's usage audit, also when the reply is unusable.
+        self.last_reply = None
 
     def generate(self, prompt: str) -> str:
-        message = self._client.messages.create(
-            model=self._model,
-            max_tokens=self._max_tokens,
-            temperature=self._temperature,
-            messages=[{"role": "user", "content": prompt}],
+        self.last_reply = None
+        reply = self.last_reply = parse_message(
+            self._client.messages.create(
+                **build_params(self._model, self._max_tokens, prompt)
+            )
         )
-        return message.content[0].text
+        if reply.error:
+            raise RuntimeError(f"Claude reply unusable: {reply.error}")
+        return reply.text
 
 
 PROVIDERS = {
@@ -162,6 +166,9 @@ PROVIDERS = {
     "gemini": GeminiGenerator,
     "anthropic": AnthropicGenerator,
 }
+
+# The Claude API no longer accepts `temperature`.
+_NO_TEMPERATURE_PROVIDERS = frozenset({"anthropic"})
 
 
 def build_generator(provider: str, model_alias: str | None = None):
@@ -175,12 +182,18 @@ def build_generator(provider: str, model_alias: str | None = None):
     if cls is None:
         raise ValueError(f"Unknown provider {provider!r}. Available: {list(PROVIDERS)}")
     model_cfg = resolve_model(provider, model_alias)
-    if model_cfg.get("temperature") is None:
+    takes_temperature = provider not in _NO_TEMPERATURE_PROVIDERS
+    if takes_temperature and model_cfg.get("temperature") is None:
         raise ValueError(
             f"No temperature configured for {provider}/{model_alias or 'default'} — "
             "add `temperature:` to its entry in providers.yml (no implicit default)."
         )
-    kwargs = {"model": model_cfg["model_id"], "temperature": model_cfg["temperature"]}
+    kwargs = {"model": model_cfg["model_id"]}
+    if takes_temperature:
+        kwargs["temperature"] = model_cfg["temperature"]
+    if provider == "anthropic":
+        # Thinking tokens count toward the cap, so it differs a lot per model.
+        kwargs["max_tokens"] = model_cfg.get("max_tokens")
     if model_cfg.get("supports_thinking"):
         kwargs["thinking_enabled"] = model_cfg.get("thinking_enabled", False)
     return cls(**kwargs)

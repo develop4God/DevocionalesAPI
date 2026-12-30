@@ -15,7 +15,7 @@ CLI:
          --provider gemini \\
          --model   gemini-2.0-flash
 
-  # Dry run — write agnostic prompt JSONL, no API call, no cost:
+  # Dry run — write the --provider prompts (default anthropic), no API call:
   python batch_submit.py \\
          --seed 2025/seeds/seed_tl_ADB_for_2025.json \\
          --lang tl --version ADB --output 2025/yearly_devotionals/TL \\
@@ -42,8 +42,15 @@ try:
 except ImportError:
     pass
 
-from pipeline_shared import build_prompt, build_system_prompt, build_user_prompt
-from provider_adapter import load_adapter, list_providers, BatchRequest
+from pipeline_shared import (
+    build_request_parts,
+    build_system_prompt,
+    build_user_prompt,
+)
+from provider_adapter import BatchRequest, list_providers, load_adapter
+
+from seed_generation.shared.anthropic_messages import cost_usd
+from seed_generation.shared.generation_core import check_seed_ids
 
 _SCRIPT_DIR = Path(__file__).parent
 
@@ -62,14 +69,12 @@ def dry_run(
     limit: int | None = None,
 ) -> str:
     """
-    Build prompts from seed and write a provider-agnostic JSONL to output_dir.
+    Build prompts from seed and write `provider`'s prompts to a JSONL in output_dir.
     No provider API is called. No cost. Use this to review prompts before submitting.
 
-    For provider="fireworks", each line's "prompt" is the short per-day user
-    message actually submitted (see submit_batch) and "system_prompt" is the
-    shared instruction block sent once at job level — matches what actually
-    goes out, instead of the single combined prompt other providers use.
-    Other providers: each line is {custom_id, date, lang, version, verse, prompt}.
+    Each line is {custom_id, date, lang, version, verse, prompt}, plus
+    "system_prompt" for the providers (anthropic, fireworks) that are sent the
+    shared instructions apart from the verse, as submit_batch does.
     """
     SEP = "=" * 60
     use_system_split = provider == "fireworks"
@@ -121,14 +126,18 @@ def dry_run(
                 "verse": cita,
             }
             if use_system_split:
-                record["system_prompt"] = system_prompt
-                record["prompt"] = build_user_prompt(cita, texto, topic)
+                system, prompt = system_prompt, build_user_prompt(cita, texto, topic)
             else:
-                record["prompt"] = build_prompt(cita, master_lang, topic, texto)
+                system, prompt = build_request_parts(
+                    provider, cita, master_lang, topic, texto
+                )
+            if system:
+                record["system_prompt"] = system
+            record["prompt"] = prompt
             f.write(json.dumps(record, ensure_ascii=False) + "\n")
 
     print(f"✅ Dry-run JSONL → {out_path}")
-    print(f"   {total} prompts — no model, no provider, no cost")
+    print(f"   {total} prompts — prompts for provider {provider}, no API call, no cost")
     print("\nReview the file, then submit for real:")
     print("  python batch_submit.py \\")
     print(f"    --seed {seed_path} \\")
@@ -140,12 +149,36 @@ def dry_run(
     return str(out_path)
 
 
+# Deliberately generous per-devotional output (text plus low-effort thinking).
+_EST_OUTPUT_TOKENS = 2000
+
+
+def _print_cost_estimate(adapter, prompt: str, entries: int) -> None:
+    """Upper-side estimate from providers.yml prices; no API call."""
+    cfg = adapter.model_cfg
+    if "cost_input_per_mtok" not in cfg:
+        return
+    # One token per character over-counts input for every language used here.
+    usage = {
+        "input_tokens": len(prompt) * entries,
+        "output_tokens": _EST_OUTPUT_TOKENS * entries,
+    }
+    batch = adapter.batch_strategy == "native"
+    print(
+        f"\nTypical cost estimate for {entries} entries: about "
+        f"${cost_usd(usage, cfg, batch=batch):.2f} "
+        f"(assumes {_EST_OUTPUT_TOKENS} output tokens per entry)"
+    )
+
+
 def dry_run_full(
     seed_path: str,
     master_lang: str,
     master_version: str,
     provider: str,
     model_alias: str | None = None,
+    limit: int | None = None,
+    start_date: str | None = None,
 ) -> None:
     """
     Show the exact wire payload for the first seed entry — what the
@@ -159,16 +192,23 @@ def dry_run_full(
     with open(seed_path, encoding="utf-8") as f:
         seed = json.load(f)
 
-    first_date = sorted(seed.keys())[0]
+    dates = [d for d in sorted(seed) if not start_date or d >= start_date]
+    dates = dates[:limit] if limit else dates
+    if not dates:
+        print("ERROR: No seed entries after filtering. Aborting.")
+        sys.exit(1)
+    first_date = dates[0]
     entry = seed[first_date]
     cita = entry["versiculo"]["cita"]
     texto = entry["versiculo"].get("texto", "")
     topic = entry.get("topic")
 
+    system, prompt = build_request_parts(provider, cita, master_lang, topic, texto)
     req = BatchRequest(
         date_key=first_date,
         custom_id=_safe_custom_id(first_date),
-        prompt=build_prompt(cita, master_lang, topic, texto),
+        prompt=prompt,
+        system_prompt=system,
         model_id=adapter.model_id,
         max_tokens=adapter.max_tokens,
     )
@@ -196,8 +236,12 @@ def dry_run_full(
         print(req.prompt)
 
     # Show the complete prompt text for the sample entry (not truncated)
+    if system:
+        print("\n--- SYSTEM PROMPT (cached) ---")
+        print(system)
     print("\n--- PROMPT TEXT (full) ---")
     print(req.prompt)
+    _print_cost_estimate(adapter, (system or "") + req.prompt, len(dates))
     print(SEP + "\n")
 
 
@@ -253,6 +297,8 @@ def submit_batch(
         print("ERROR: No seed entries after filtering. Aborting.")
         sys.exit(1)
 
+    check_seed_ids(seed, all_dates, master_version, master_lang)
+
     # ── Build BatchRequest objects ─────────────────────────────────────────
     # Fireworks supports a job-level system_prompt shared across every
     # request (see FIREWORKS_BATCH_API.md) — split persona/instructions
@@ -268,11 +314,12 @@ def submit_batch(
         cita = seed_entry["versiculo"]["cita"]
         texto = seed_entry["versiculo"].get("texto", "")
         topic = seed_entry.get("topic")
-        prompt = (
-            build_user_prompt(cita, texto, topic)
-            if use_system_split
-            else build_prompt(cita, master_lang, topic, texto)
-        )
+        if use_system_split:
+            system, prompt = system_prompt, build_user_prompt(cita, texto, topic)
+        else:
+            system, prompt = build_request_parts(
+                provider, cita, master_lang, topic, texto
+            )
         requests.append(
             BatchRequest(
                 date_key=date_key,
@@ -280,7 +327,7 @@ def submit_batch(
                 prompt=prompt,
                 model_id=adapter.model_id,
                 max_tokens=adapter.max_tokens,
-                system_prompt=system_prompt,
+                system_prompt=system,
             )
         )
 
@@ -345,7 +392,7 @@ def main():
     parser.add_argument(
         "--dry-run",
         action="store_true",
-        help="Write agnostic prompt JSONL to output dir — no API call, no cost",
+        help="Write the --provider prompts to the output dir — no API call, no cost",
     )
     parser.add_argument(
         "--dry-run-full",
@@ -392,6 +439,8 @@ def main():
             master_version=args.version,
             provider=args.provider,
             model_alias=args.model,
+            limit=args.limit,
+            start_date=args.start_date,
         )
         return
 

@@ -34,11 +34,13 @@ import signal
 import sys
 from datetime import datetime
 
+from seed_generation.shared.anthropic_messages import usage_report
 from seed_generation.shared.generation_core import (
     CheckpointStore,
     ContentBuilder,
     DevotionalValidationError,
     build_prompt,
+    check_seed_ids,
     checkpoint_path_for,
     checkpoint_status,
     parse_content,
@@ -46,7 +48,7 @@ from seed_generation.shared.generation_core import (
     save_output,
     slugify_identifier,
 )
-from seed_generation.shared.providers import PROVIDERS, build_generator
+from seed_generation.shared.providers import PROVIDERS, build_generator, resolve_model
 
 
 def generate_from_seed(
@@ -89,6 +91,10 @@ def generate_from_seed(
     total = len(all_dates)
     print(f"INFO: {total} seed entries\n")
 
+    # Before the checkpoint is touched and before any model is paid.
+    selected = [d for d in all_dates if not start_date or d >= start_date]
+    check_seed_ids(seed, selected[: limit or None], master_version, master_lang)
+
     checkpoint = CheckpointStore(checkpoint_file)
 
     completed: dict = {}
@@ -130,6 +136,7 @@ def generate_from_seed(
                 print(f"INFO: Resuming — {len(completed)}/{total} already done\n")
 
     dates_to_run = pending_dates(all_dates, completed)
+    usage_rows: list[dict] = []
 
     interrupted = False
 
@@ -158,7 +165,12 @@ def generate_from_seed(
 
         try:
             prompt = build_prompt(cita, master_lang)
-            raw = generator.generate(prompt)
+            try:
+                raw = generator.generate(prompt)
+            finally:
+                if reply := getattr(generator, "last_reply", None):
+                    row = {"date": date_key, "stop_reason": reply.stop_reason}
+                    usage_rows.append({**row, **reply.usage})
             reflexion, oracion = parse_content(raw)
 
             builder = ContentBuilder(date_key, seed_entry, master_lang, master_version)
@@ -190,6 +202,11 @@ def generate_from_seed(
             print(f"  Error: {msg}")
             error_count += 1
             error_dates.append({"date": date_key, "cita": cita, "reason": msg})
+
+    if usage_rows:
+        _save_usage(
+            usage_rows, provider, model, master_lang, master_version, output_dir
+        )
 
     if interrupted and completed:
         checkpoint.save(
@@ -235,6 +252,27 @@ def generate_from_seed(
     print(f"  Generated OK  : {success_count}")
     print(f"  Skipped       : {error_count}")
     print("=" * 60 + "\n")
+
+
+def _save_usage(
+    rows: list[dict],
+    provider: str,
+    model: str | None,
+    lang: str,
+    version: str,
+    output_dir: str,
+) -> None:
+    """Write the tokens and cost of this run's paid requests."""
+    cfg = resolve_model(provider, model)
+    report = usage_report(cfg["model_id"], rows, cfg)
+    ts = datetime.now().strftime("%Y%m%d_%H%M%S_%f")
+    path = os.path.join(
+        output_dir, f"generation_usage_{lang}_{version}_{provider}_{ts}.json"
+    )
+    with open(path, "w", encoding="utf-8") as f:
+        json.dump(report, f, ensure_ascii=False, indent=2)
+    cost = f"  cost ${report['cost_usd']:.4f}" if "cost_usd" in report else ""
+    print(f"Usage   -> {path}{cost}")
 
 
 def print_status(

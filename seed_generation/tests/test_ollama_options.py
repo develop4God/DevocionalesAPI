@@ -37,6 +37,8 @@ class ExplicitTemperatureTests(unittest.TestCase):
 
     def test_every_alias_in_providers_yml_defines_temperature(self):
         for provider, cfg in _load_config().items():
+            if provider == "anthropic":  # the Claude API no longer accepts it
+                continue
             for alias, model_cfg in cfg["models"].items():
                 with self.subTest(provider=provider, alias=alias):
                     self.assertIsInstance(model_cfg.get("temperature"), (int, float))
