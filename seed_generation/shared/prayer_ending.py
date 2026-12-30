@@ -9,9 +9,15 @@ import unicodedata
 _UNSPACED = re.compile(r"[\u3040-\u30ff\u3400-\u9fff\uac00-\ud7af]")
 
 
-# Optional marks only: Latin/Greek/Cyrillic accents and Arabic vowel signs.
+# Optional marks only: Latin/Greek/Cyrillic accents and Arabic vowel signs
+# (not hamza or madda, which change the word).
 # Other scripts' marks (e.g. Devanagari vowels) are part of the spelling.
-_OPTIONAL_MARKS = re.compile(r"[\u0300-\u036f\u064b-\u065f\u0670]")
+_OPTIONAL_MARKS = re.compile(r"[\u0300-\u036f\u064b-\u0652\u0656-\u065f\u0670]")
+
+
+# Accepted as a closing, but also an ordinary word ("faithful"), so a second
+# occurrence does not mean the closing was doubled.
+_NOT_COUNTED = frozenset({"أمين"})
 
 
 def _fold(text: str) -> str:
@@ -42,9 +48,11 @@ def ends_with_any(prayer: str, endings: list[str]) -> bool:
 def count_endings(prayer: str, endings: list[str], tail: int = 120) -> int:
     """How many "Amen" variants close the prayer's last `tail` characters."""
     patterns = []
-    for ending in sorted({_fold(e) for e in endings}, key=len, reverse=True):
-        pattern = re.escape(ending)
+    counted = [e for e in endings if e not in _NOT_COUNTED]
+    for ending in sorted(counted, key=len, reverse=True):
+        pattern = re.escape(_fold(ending))
+        # Test the unfolded ending: NFD splits Hangul outside the unspaced ranges.
         if not _UNSPACED.search(ending):
             pattern = rf"(?<!\w){pattern}(?!\w)"
         patterns.append(pattern)
-    return len(re.findall("|".join(patterns), _fold(prayer[-tail:])))
+    return len(re.findall("|".join(dict.fromkeys(patterns)), _fold(prayer[-tail:])))

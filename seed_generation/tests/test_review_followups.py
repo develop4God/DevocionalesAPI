@@ -85,6 +85,15 @@ class EndingTests(unittest.TestCase):
         self.assertEqual(count_endings("Amén, amen.", ["Amén"]), 2)
         self.assertEqual(count_endings("The lament. Amen.", ["Amen"]), 1)
 
+    def test_arabic_faithful_is_not_a_second_amen(self):
+        endings = ["آمين", "أمين"]
+        self.assertEqual(count_endings("أنت إله أمين. باسم يسوع، آمين.", endings), 1)
+        self.assertEqual(count_endings("آمين. آمين.", endings), 2)
+        self.assertTrue(ends_with_any("باسم يسوع، أمين.", endings))
+
+    def test_glued_korean_amens_are_counted(self):
+        self.assertEqual(count_endings("아멘아멘", ["아멘"]), 2)
+
     def test_both_validators_flag_a_doubled_chinese_amen(self):
         _, issues, flags = run_phase1_checks("x", "阿们。阿们。", "zh")
         self.assertFalse(flags["double_amen"])
