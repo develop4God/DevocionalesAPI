@@ -191,6 +191,9 @@ def build_generator(provider: str, model_alias: str | None = None):
     kwargs = {"model": model_cfg["model_id"]}
     if takes_temperature:
         kwargs["temperature"] = model_cfg["temperature"]
+    if provider == "anthropic":
+        # Thinking tokens count toward the cap, so it differs a lot per model.
+        kwargs["max_tokens"] = model_cfg.get("max_tokens")
     if model_cfg.get("supports_thinking"):
         kwargs["thinking_enabled"] = model_cfg.get("thinking_enabled", False)
     return cls(**kwargs)

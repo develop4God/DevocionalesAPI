@@ -19,7 +19,7 @@ from provider_adapter import RawResult
 
 from seed_generation.generate_from_seed import generate_from_seed
 from seed_generation.shared.prayer_ending import count_endings
-from seed_generation.shared.providers import AnthropicGenerator
+from seed_generation.shared.providers import AnthropicGenerator, build_generator
 from seed_generation.tools.validation_helper import run_checks
 
 FIL = ["Amen", "Siya nawa"]
@@ -180,6 +180,19 @@ class SyncUsageTests(TempDirTest):
         )
         # 2000 input at $2 and 4000 output at $10 per million tokens.
         self.assertAlmostEqual(report["cost_usd"], 0.044)
+
+
+class SyncMaxTokensTests(unittest.TestCase):
+    def test_request_carries_the_configured_cap(self):
+        for alias, cap in (("claude-sonnet-5-6", 16000), ("some-raw-model", 4096)):
+            client = mock.Mock()
+            client.messages.create.return_value = message("ok")
+            with (
+                mock.patch("anthropic.Anthropic", return_value=client),
+                mock.patch.dict("os.environ", {"ANTHROPIC_API_KEY": "k"}),
+            ):
+                build_generator("anthropic", alias).generate("p")
+            self.assertEqual(client.messages.create.call_args.kwargs["max_tokens"], cap)
 
 
 class DryRunPreviewTests(TempDirTest):
