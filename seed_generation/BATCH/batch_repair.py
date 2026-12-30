@@ -129,7 +129,6 @@ def repair(
 
     if original_provider == "anthropic" and provider == "anthropic":
         job_id = state["job_id"]
-        cid_map = {_safe_custom_id(d): d for d in repair_dates}
         requests_for_collect = [
             BatchRequest(
                 date_key=d,
@@ -146,6 +145,9 @@ def repair(
         still_failed = []
         for result in raw_results:
             date_key = result.date_key
+            # The batch returns every date; keep the good and hand-edited ones.
+            if date_key not in repair_dates:
+                continue
             if not result.succeeded:
                 still_failed.append(date_key)
                 continue

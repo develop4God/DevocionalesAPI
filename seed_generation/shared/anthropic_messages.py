@@ -64,6 +64,22 @@ def parse_message(message) -> Reply:
     return Reply(text, None, stop, usage)
 
 
+def usage_report(
+    model_id: str | None, rows: list[dict], model_cfg: dict, batch: bool = False
+) -> dict:
+    """Audit record of a run: token totals, cost and one row per request."""
+    totals = {
+        key: sum(row[key] for row in rows) for key in ("input_tokens", "output_tokens")
+    }
+    for key in _CACHE_KEYS:
+        if any(key in row for row in rows):
+            totals[key] = sum(row.get(key, 0) for row in rows)
+    report = {"model_id": model_id, **totals, "requests": rows}
+    if "cost_input_per_mtok" in model_cfg:
+        report["cost_usd"] = cost_usd(totals, model_cfg, batch=batch)
+    return report
+
+
 def cost_usd(usage: dict, model_cfg: dict, batch: bool = False) -> float:
     """Cost of `usage` at the model's standard prices, halved for batch."""
     input_price = model_cfg["cost_input_per_mtok"]

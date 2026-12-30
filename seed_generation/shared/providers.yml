@@ -83,6 +83,8 @@ providers:
       claude-sonnet-4-6:
         model_id: claude-sonnet-4-6
         max_tokens: 4096
+        cost_input_per_mtok: 3.00
+        cost_output_per_mtok: 15.00
         supports_thinking: false
     defaults:
       model: claude-sonnet-4-6

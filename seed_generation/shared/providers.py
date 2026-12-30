@@ -145,9 +145,12 @@ class AnthropicGenerator:
         self._client = anthropic.Anthropic(api_key=key)
         self._model = model
         self._max_tokens = max_tokens or 4096
+        # Kept for the caller's usage audit, also when the reply is unusable.
+        self.last_reply = None
 
     def generate(self, prompt: str) -> str:
-        reply = parse_message(
+        self.last_reply = None
+        reply = self.last_reply = parse_message(
             self._client.messages.create(
                 **build_params(self._model, self._max_tokens, prompt)
             )

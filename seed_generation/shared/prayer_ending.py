@@ -19,6 +19,10 @@ _OPTIONAL_MARKS = re.compile(r"[\u0300-\u036f\u064b-\u0652\u0656-\u065f\u0670]")
 # occurrence does not mean the closing was doubled.
 _NOT_COUNTED = frozenset({"أمين"})
 
+# Also ordinary wording ("may it be"), so it is only counted as a closing when it
+# sits right next to another one.
+_ORDINARY_WHEN_APART = frozenset({"siya nawa"})
+
 
 def _fold(text: str) -> str:
     """Case-, accent- and spacing-insensitive form that keeps every script."""
@@ -55,4 +59,17 @@ def count_endings(prayer: str, endings: list[str], tail: int = 120) -> int:
         if not _UNSPACED.search(ending):
             pattern = rf"(?<!\w){pattern}(?!\w)"
         patterns.append(pattern)
-    return len(re.findall("|".join(dict.fromkeys(patterns)), _fold(prayer[-tail:])))
+    text = _fold(prayer[-tail:])
+    found = list(re.finditer("|".join(dict.fromkeys(patterns)), text))
+
+    def touches(a: re.Match, b: re.Match) -> bool:
+        return not any(c.isalnum() for c in text[a.end() : b.start()])
+
+    return sum(
+        match.group() not in _ORDINARY_WHEN_APART
+        or (i > 0 and touches(found[i - 1], match))
+        or (i + 1 < len(found) and touches(match, found[i + 1]))
+        # The last words of the prayer are its closing.
+        or not any(c.isalnum() for c in text[match.end() :])
+        for i, match in enumerate(found)
+    )

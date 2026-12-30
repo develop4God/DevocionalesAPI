@@ -15,7 +15,7 @@ CLI:
          --provider gemini \\
          --model   gemini-2.0-flash
 
-  # Dry run — write agnostic prompt JSONL, no API call, no cost:
+  # Dry run — write the --provider prompts (default anthropic), no API call:
   python batch_submit.py \\
          --seed 2025/seeds/seed_tl_ADB_for_2025.json \\
          --lang tl --version ADB --output 2025/yearly_devotionals/TL \\
@@ -44,7 +44,6 @@ except ImportError:
 
 from pipeline_shared import (
     build_request_parts,
-    build_request_prompt,
     build_system_prompt,
     build_user_prompt,
 )
@@ -70,14 +69,12 @@ def dry_run(
     limit: int | None = None,
 ) -> str:
     """
-    Build prompts from seed and write a provider-agnostic JSONL to output_dir.
+    Build prompts from seed and write `provider`'s prompts to a JSONL in output_dir.
     No provider API is called. No cost. Use this to review prompts before submitting.
 
-    For provider="fireworks", each line's "prompt" is the short per-day user
-    message actually submitted (see submit_batch) and "system_prompt" is the
-    shared instruction block sent once at job level — matches what actually
-    goes out, instead of the single combined prompt other providers use.
-    Other providers: each line is {custom_id, date, lang, version, verse, prompt}.
+    Each line is {custom_id, date, lang, version, verse, prompt}, plus
+    "system_prompt" for the providers (anthropic, fireworks) that are sent the
+    shared instructions apart from the verse, as submit_batch does.
     """
     SEP = "=" * 60
     use_system_split = provider == "fireworks"
@@ -129,16 +126,18 @@ def dry_run(
                 "verse": cita,
             }
             if use_system_split:
-                record["system_prompt"] = system_prompt
-                record["prompt"] = build_user_prompt(cita, texto, topic)
+                system, prompt = system_prompt, build_user_prompt(cita, texto, topic)
             else:
-                record["prompt"] = build_request_prompt(
+                system, prompt = build_request_parts(
                     provider, cita, master_lang, topic, texto
                 )
+            if system:
+                record["system_prompt"] = system
+            record["prompt"] = prompt
             f.write(json.dumps(record, ensure_ascii=False) + "\n")
 
     print(f"✅ Dry-run JSONL → {out_path}")
-    print(f"   {total} prompts — no model, no provider, no cost")
+    print(f"   {total} prompts — prompts for provider {provider}, no API call, no cost")
     print("\nReview the file, then submit for real:")
     print("  python batch_submit.py \\")
     print(f"    --seed {seed_path} \\")
@@ -393,7 +392,7 @@ def main():
     parser.add_argument(
         "--dry-run",
         action="store_true",
-        help="Write agnostic prompt JSONL to output dir — no API call, no cost",
+        help="Write the --provider prompts to the output dir — no API call, no cost",
     )
     parser.add_argument(
         "--dry-run-full",
