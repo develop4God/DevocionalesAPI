@@ -385,6 +385,9 @@ def _save_usage_report(
     totals = {
         key: sum(row[key] for row in rows) for key in ("input_tokens", "output_tokens")
     }
+    for key in ("cache_creation_input_tokens", "cache_read_input_tokens"):
+        if any(key in row for row in rows):
+            totals[key] = sum(row.get(key, 0) for row in rows)
     report = {"model_id": state.get("model_id"), **totals, "requests": rows}
     if "cost_input_per_mtok" in adapter.model_cfg:
         if batch is None:

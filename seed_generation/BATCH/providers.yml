@@ -24,6 +24,7 @@ providers:
         quality: production
         cost_input_per_mtok: 2.00
         cost_output_per_mtok: 10.00
+        cost_cache_read_per_mtok: 0.10
       claude-opus-5-6:
         model_id: claude-opus-5-6
         max_tokens: 16000                 # thinking tokens count toward this
@@ -31,6 +32,7 @@ providers:
         quality: premium
         cost_input_per_mtok: 4.00
         cost_output_per_mtok: 20.00
+        cost_cache_read_per_mtok: 0.20
       claude-haiku-4-5:
         model_id: claude-haiku-4-5-20251001
         max_tokens: 4096

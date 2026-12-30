@@ -157,6 +157,7 @@ class AnthropicAdapter(BaseAdapter):
             request.max_tokens,
             request.prompt,
             self._model_cfg.get("effort"),
+            system=request.system_prompt,
         )
 
     def _to_jsonl_line(self, request: BatchRequest) -> str:

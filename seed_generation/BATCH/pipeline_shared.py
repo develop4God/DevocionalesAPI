@@ -5,6 +5,7 @@ import re
 from typing import Optional
 
 from seed_generation.shared.generation_core import build_prompt as build_core_prompt
+from seed_generation.shared.generation_core import build_prompt_parts
 from seed_generation.shared.language_length_bounds import get_length_bounds
 from seed_generation.shared.prayer_ending import ends_with_any
 
@@ -144,6 +145,22 @@ def build_request_prompt(
             verse_cita, lang, verse_texto, topic, LANG_LABEL_OVERRIDES.get(lang)
         )
     return build_prompt(verse_cita, lang, topic, verse_texto)
+
+
+def build_request_parts(
+    provider: str,
+    verse_cita: str,
+    lang: str,
+    topic: str | None = None,
+    verse_texto: str | None = None,
+) -> tuple[str | None, str]:
+    """(system prompt, message) for one day of a batch. Claude gets the fixed
+    instructions apart from the verse so they can be cached."""
+    if provider == "anthropic":
+        return build_prompt_parts(
+            verse_cita, lang, verse_texto, topic, LANG_LABEL_OVERRIDES.get(lang)
+        )
+    return None, build_request_prompt(provider, verse_cita, lang, topic, verse_texto)
 
 
 def build_system_prompt(lang: str) -> str:

@@ -42,7 +42,12 @@ try:
 except ImportError:
     pass
 
-from pipeline_shared import build_request_prompt, build_system_prompt, build_user_prompt
+from pipeline_shared import (
+    build_request_parts,
+    build_request_prompt,
+    build_system_prompt,
+    build_user_prompt,
+)
 from provider_adapter import BatchRequest, list_providers, load_adapter
 
 from seed_generation.shared.anthropic_messages import cost_usd
@@ -199,10 +204,12 @@ def dry_run_full(
     texto = entry["versiculo"].get("texto", "")
     topic = entry.get("topic")
 
+    system, prompt = build_request_parts(provider, cita, master_lang, topic, texto)
     req = BatchRequest(
         date_key=first_date,
         custom_id=_safe_custom_id(first_date),
-        prompt=build_request_prompt(provider, cita, master_lang, topic, texto),
+        prompt=prompt,
+        system_prompt=system,
         model_id=adapter.model_id,
         max_tokens=adapter.max_tokens,
     )
@@ -230,9 +237,12 @@ def dry_run_full(
         print(req.prompt)
 
     # Show the complete prompt text for the sample entry (not truncated)
+    if system:
+        print("\n--- SYSTEM PROMPT (cached) ---")
+        print(system)
     print("\n--- PROMPT TEXT (full) ---")
     print(req.prompt)
-    _print_cost_estimate(adapter, req.prompt, len(dates))
+    _print_cost_estimate(adapter, (system or "") + req.prompt, len(dates))
     print(SEP + "\n")
 
 
@@ -305,11 +315,12 @@ def submit_batch(
         cita = seed_entry["versiculo"]["cita"]
         texto = seed_entry["versiculo"].get("texto", "")
         topic = seed_entry.get("topic")
-        prompt = (
-            build_user_prompt(cita, texto, topic)
-            if use_system_split
-            else build_request_prompt(provider, cita, master_lang, topic, texto)
-        )
+        if use_system_split:
+            system, prompt = system_prompt, build_user_prompt(cita, texto, topic)
+        else:
+            system, prompt = build_request_parts(
+                provider, cita, master_lang, topic, texto
+            )
         requests.append(
             BatchRequest(
                 date_key=date_key,
@@ -317,7 +328,7 @@ def submit_batch(
                 prompt=prompt,
                 model_id=adapter.model_id,
                 max_tokens=adapter.max_tokens,
-                system_prompt=system_prompt,
+                system_prompt=system,
             )
         )
 
