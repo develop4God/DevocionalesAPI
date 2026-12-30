@@ -91,6 +91,10 @@ def generate_from_seed(
     total = len(all_dates)
     print(f"INFO: {total} seed entries\n")
 
+    # Before the checkpoint is touched and before any model is paid.
+    selected = [d for d in all_dates if not start_date or d >= start_date]
+    check_seed_ids(seed, selected[: limit or None], master_version, master_lang)
+
     checkpoint = CheckpointStore(checkpoint_file)
 
     completed: dict = {}
@@ -132,7 +136,6 @@ def generate_from_seed(
                 print(f"INFO: Resuming — {len(completed)}/{total} already done\n")
 
     dates_to_run = pending_dates(all_dates, completed)
-    check_seed_ids(seed, dates_to_run, master_version, master_lang)
     usage_rows: list[dict] = []
 
     interrupted = False

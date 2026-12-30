@@ -58,6 +58,26 @@ class SyncIdCheckTests(TempDirTest):
             )
         generator.generate.assert_not_called()
 
+    def test_checkpoint_survives_the_abort(self):
+        checkpoint = self.dir / "checkpoint.json"
+        checkpoint.write_text("{}", encoding="utf-8")
+        with (
+            mock.patch(
+                "seed_generation.generate_from_seed.build_generator",
+                return_value=mock.Mock(),
+            ),
+            mock.patch(
+                "seed_generation.generate_from_seed.checkpoint_path_for",
+                return_value=str(checkpoint),
+            ),
+            redirect_stdout(StringIO()),
+            self.assertRaisesRegex(Exception, "id code"),
+        ):
+            generate_from_seed(
+                self.seed, "zh", "CNVS", "anthropic", str(self.dir), resume=False
+            )
+        self.assertTrue(checkpoint.exists())
+
 
 class SiyaNawaTests(unittest.TestCase):
     def test_ordinary_wording_is_not_a_second_closing(self):
@@ -144,7 +164,13 @@ class SyncUsageTests(TempDirTest):
             redirect_stdout(StringIO()),
         ):
             generate_from_seed(
-                self.seed, "zh", "和合本1919", "anthropic", str(self.dir), resume=False
+                self.seed,
+                "zh",
+                "和合本1919",
+                "anthropic",
+                str(self.dir),
+                model="claude-sonnet-5-6",
+                resume=False,
             )
         (path,) = self.dir.glob("*usage_zh_*.json")
         report = json.loads(path.read_text(encoding="utf-8"))
@@ -152,7 +178,8 @@ class SyncUsageTests(TempDirTest):
         self.assertEqual(
             [r["stop_reason"] for r in report["requests"]], ["end_turn", "max_tokens"]
         )
-        self.assertGreater(report["cost_usd"], 0)
+        # 2000 input at $2 and 4000 output at $10 per million tokens.
+        self.assertAlmostEqual(report["cost_usd"], 0.044)
 
 
 class DryRunPreviewTests(TempDirTest):
