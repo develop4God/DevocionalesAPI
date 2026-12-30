@@ -81,6 +81,37 @@ def _clean_verse_text(texto: str) -> str:
     )
 
 
+_VERSE_RANGE = re.compile(r"^(.*\d):(\d+)-(\d+)$")
+
+
+def _drop_omitted_leading_verses(resolver: VerseResolver, cita_en: str) -> str:
+    """Start a range after verses that hold only a textual note."""
+    match = _VERSE_RANGE.match(cita_en)
+    if not match:
+        return cita_en
+    chapter, first, last = match[1], int(match[2]), int(match[3])
+    start = first
+    while start < last:
+        _, texto, err = resolve_whole_block(resolver, f"{chapter}:{start}")
+        if err or _clean_verse_text(texto):
+            break
+        start += 1
+    if start == first:
+        return cita_en
+    return f"{chapter}:{start}" if start == last else f"{chapter}:{start}-{last}"
+
+
+def _resolve_clean(resolver: VerseResolver, cita_en: str) -> tuple:
+    """(reference used, citation, text, error) for one seed citation."""
+    used = _drop_omitted_leading_verses(resolver, cita_en)
+    cita, texto, err = resolve_whole_block(resolver, used)
+    if not err:
+        texto = _clean_verse_text(texto)
+        if not texto:
+            err = "verse holds only a textual note"
+    return used, cita, texto, err
+
+
 def _capitalize_first_letter(texto: str) -> str:
     """Some DBs (e.g. RVR1960_es) store verses that grammatically continue
     from the previous verse in lowercase. Each verse is shown standalone
@@ -119,16 +150,15 @@ def build_seed(source_seed_path: str, db_path: str, lang: str, out_path: str) ->
             entry = source[date_key]
 
             cita_en = entry["versiculo"]["cita"]
-            cita, texto, err = resolve_whole_block(resolver, cita_en)
+            used, cita, texto, err = _resolve_clean(resolver, cita_en)
             if err:
                 errors.append({"date": date_key, "reference": cita_en, "error": err})
                 continue
-            cita = use_published_title(resolver, cita_en, _strip_s_prefix(cita), lang)
-            texto = _clean_verse_text(texto)
+            cita = use_published_title(resolver, used, _strip_s_prefix(cita), lang)
 
             para_meditar = []
             for p in entry["para_meditar"]:
-                r_cita, r_texto, r_err = resolve_whole_block(resolver, p["cita"])
+                r_used, r_cita, r_texto, r_err = _resolve_clean(resolver, p["cita"])
                 if r_err:
                     errors.append(
                         {"date": date_key, "reference": p["cita"], "error": r_err}
@@ -137,9 +167,9 @@ def build_seed(source_seed_path: str, db_path: str, lang: str, out_path: str) ->
                 para_meditar.append(
                     {
                         "cita": use_published_title(
-                            resolver, p["cita"], _strip_s_prefix(r_cita), lang
+                            resolver, r_used, _strip_s_prefix(r_cita), lang
                         ),
-                        "texto": _clean_verse_text(r_texto),
+                        "texto": r_texto,
                     }
                 )
 

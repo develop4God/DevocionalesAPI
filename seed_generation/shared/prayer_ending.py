@@ -9,10 +9,15 @@ import unicodedata
 _UNSPACED = re.compile(r"[\u3040-\u30ff\u3400-\u9fff\uac00-\ud7af]")
 
 
+# Optional marks only: Latin/Greek/Cyrillic accents and Arabic vowel signs.
+# Other scripts' marks (e.g. Devanagari vowels) are part of the spelling.
+_OPTIONAL_MARKS = re.compile(r"[\u0300-\u036f\u064b-\u065f\u0670]")
+
+
 def _fold(text: str) -> str:
-    """Case- and accent-insensitive form that keeps non-Latin letters."""
-    decomposed = unicodedata.normalize("NFD", text)
-    return "".join(c for c in decomposed if unicodedata.category(c) != "Mn").lower()
+    """Case-, accent- and spacing-insensitive form that keeps every script."""
+    decomposed = unicodedata.normalize("NFD", " ".join(text.split()))
+    return _OPTIONAL_MARKS.sub("", decomposed).lower()
 
 
 def _strip_punctuation(text: str) -> str:
@@ -32,3 +37,14 @@ def ends_with_any(prayer: str, endings: list[str]) -> bool:
         if _UNSPACED.search(ending) or not before.isalnum():
             return True
     return False
+
+
+def count_endings(prayer: str, endings: list[str], tail: int = 120) -> int:
+    """How many "Amen" variants close the prayer's last `tail` characters."""
+    patterns = []
+    for ending in sorted({_fold(e) for e in endings}, key=len, reverse=True):
+        pattern = re.escape(ending)
+        if not _UNSPACED.search(ending):
+            pattern = rf"(?<!\w){pattern}(?!\w)"
+        patterns.append(pattern)
+    return len(re.findall("|".join(patterns), _fold(prayer[-tail:])))

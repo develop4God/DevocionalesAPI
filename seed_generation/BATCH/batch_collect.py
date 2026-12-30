@@ -48,6 +48,7 @@ from seed_generation.shared.generation_core import (
     DevotionalValidationError,
 )
 from seed_generation.shared.language_length_bounds import get_length_bounds
+from seed_generation.shared.prayer_ending import count_endings
 
 _SCRIPT_DIR = Path(__file__).parent
 
@@ -78,10 +79,7 @@ def run_phase1(reflexion: str, oracion: str, lang: str) -> tuple[bool, list[str]
         issues.append(f"prayer_ending: last word '{last}' — expected one of {endings}")
 
     # double amen (last 120 chars)
-    tail = o[-120:].lower()
-    amen_variants = ["amen", "amén", "amem", "amim", "amin"]
-    amen_count = sum(tail.count(v) for v in amen_variants)
-    if amen_count >= 2:
+    if count_endings(o, _load_prayer_endings().get(lang, ["Amen"])) >= 2:
         issues.append("double_amen: duplicate Amen artifact detected in closing")
 
     dup_r = find_consecutive_duplicate(r, lang)

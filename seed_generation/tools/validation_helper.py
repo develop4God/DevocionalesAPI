@@ -1,12 +1,11 @@
 import json
-import re
 from pathlib import Path
+
+from seed_generation.shared.prayer_ending import count_endings, ends_with_any
 
 # ── thresholds ────────────────────────────────────────────────────────────────
 REFLEXION_MIN = 800
 ORACION_MIN = 150
-
-from seed_generation.shared.prayer_ending import ends_with_any
 
 _PRAYER_ENDINGS_PATH = Path(__file__).parent / ".." / "shared" / "prayer_endings.json"
 _PRAYER_ENDINGS: dict = {}
@@ -25,7 +24,6 @@ def _load_prayer_endings() -> dict:
     return _PRAYER_ENDINGS
 
 
-# ── Amén normalizer ───────────────────────────────────────────────────────────
 # ── validator (with Amén fix applied) ─────────────────────────────────────────
 def run_checks(oracion: str, reflexion: str, lang: str = "de") -> list[str]:
     issues = []
@@ -42,8 +40,7 @@ def run_checks(oracion: str, reflexion: str, lang: str = "de") -> list[str]:
         issues.append(f"does not end with Amen: '{oracion.strip()[-20:]}'")
 
     # 3. Double Amen artifact
-    tail_matches = list(re.finditer(r"\bAm[eé]n\b", oracion[-120:], re.IGNORECASE))
-    if len(tail_matches) >= 2:
+    if count_endings(oracion, endings) >= 2:
         issues.append("double Amen artifact in closing")
 
     # 4. Consecutive duplicate words — oracion

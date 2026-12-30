@@ -34,7 +34,6 @@ Usage:
 import asyncio
 import json
 import os
-import re
 import sys
 from dataclasses import dataclass, field
 from datetime import datetime
@@ -47,7 +46,7 @@ from google.genai import types
 
 from seed_generation.shared.consecutive_dup_skip import find_consecutive_duplicate
 from seed_generation.shared.language_length_bounds import get_length_bounds
-from seed_generation.shared.prayer_ending import ends_with_any
+from seed_generation.shared.prayer_ending import count_endings, ends_with_any
 
 # =============================================================================
 # CONFIG
@@ -140,14 +139,15 @@ def run_phase1_checks(reflexion: str, oracion: str, lang: str) -> tuple:
     # 1b. Prayer ending — lang-aware Amen check
     if not check_prayer_ending(o, lang):
         flags["prayer_ending"] = False
-        last = o.rstrip(".!,;।").split()[-1]
+        words = o.rstrip(".!,;।").split()
+        last = words[-1] if words else ""
         expected = _load_prayer_endings().get(lang, ["Amen"])
         issues.append(
             f"prayer_ending: last word '{last}' — expected one of {expected} for '{lang}'"
         )
 
     # 1c. Double Amen artifact (scan last 120 chars)
-    if len(re.findall(r"\bAm[eé]n\b", o[-120:], re.IGNORECASE)) >= 2:
+    if count_endings(o, _load_prayer_endings().get(lang, ["Amen"])) >= 2:
         flags["double_amen"] = False
         issues.append("double_amen: duplicate Amen artifact detected in closing")
 
