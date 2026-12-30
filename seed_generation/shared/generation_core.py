@@ -53,17 +53,14 @@ def _load_id_codes() -> dict:
         return json.load(f)
 
 
-def _latin_id_parts(cita: str, version: str, lang: str) -> tuple[str, str]:
-    """Swap the book name and version for their Latin codes, where lang has them."""
+def _id_version(version: str, lang: str) -> str:
+    """Swap the version name for its Latin code, where lang has one."""
     codes = _load_id_codes().get(lang)
     if not codes:
-        return cita, version
-    book, reference = [*cita.rsplit(maxsplit=1), "", ""][:2]
-    if book not in codes["books"] or version not in codes["versions"]:
-        raise DevotionalValidationError(
-            f"no Latin id code for {cita!r} / {version!r} ({lang})"
-        )
-    return codes["books"][book] + reference, codes["versions"][version]
+        return version
+    if version not in codes["versions"]:
+        raise DevotionalValidationError(f"no id code for {version!r} ({lang})")
+    return codes["versions"][version]
 
 
 def _normalize_tag(tag: str) -> str:
@@ -189,8 +186,8 @@ def build_versiculo_string(cita: str, texto: str, version: str) -> str:
 def build_devotional_id(cita: str, version: str, date: str, lang: str) -> str:
     """Id = book+chapter+verses + version + YYYYMMDD (+ language code).
 
-    From LANGUAGE_ID_FROM_DATE on, languages listed in id_codes.json use Latin
-    book names and version codes, and the language suffix keeps ids unique across
+    From LANGUAGE_ID_FROM_DATE on, languages listed in id_codes.json use a Latin
+    version code, and the language suffix keeps ids unique across
     language files that share a version code and spell a book alike (e.g.
     es/NVI and pt/NVI "1 Pedro"). Earlier content keeps the shipped format.
     """
@@ -199,7 +196,7 @@ def build_devotional_id(cita: str, version: str, date: str, lang: str) -> str:
         return re.sub(r"[\s:.\-]+", "", cita) + version + date_compact
     if not lang:
         raise ValueError("lang is required to build a devotional id")
-    cita, version = _latin_id_parts(cita, version, lang)
+    version = _id_version(version, lang)
     id_part = re.sub(r"[\s:.\-]+", "", cita)
     return id_part + version + date_compact + lang
 

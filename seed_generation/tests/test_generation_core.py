@@ -19,7 +19,6 @@ from seed_generation.shared.generation_core import (
     CheckpointStore,
     ContentBuilder,
     DevotionalValidationError,
-    _load_id_codes,
     build_devotional_id,
     build_devotional_seed_entry,
     check_seed_ids,
@@ -356,35 +355,17 @@ class TestBuildDevotionalId(unittest.TestCase):
         )
 
 
-class TestChineseIdUsesLatinLetters(unittest.TestCase):
-    def test_book_and_version_are_latin(self):
+class TestChineseIdUsesLatinVersionCode(unittest.TestCase):
+    def test_chinese_book_name_with_latin_version_code(self):
         self.assertEqual(
             build_devotional_id("希伯来书 13:6", "和合本1919", "2027-08-01", "zh"),
-            "Hebrews136CUV191920270801zh",
+            "希伯来书136CUV191920270801zh",
         )
 
     def test_second_version_and_numbered_book(self):
         self.assertEqual(
             build_devotional_id("约翰壹书 1:8-9", "新译本", "2027-08-01", "zh"),
-            "1John189CNV20270801zh",
-        )
-
-    def test_every_book_name_is_mapped_to_latin(self):
-        books = _load_id_codes()["zh"]["books"]
-        self.assertEqual(len(set(books.values())), 66)
-        for latin in books.values():
-            self.assertTrue(latin.isascii(), latin)
-
-    def test_unknown_book_or_version_is_rejected(self):
-        with self.assertRaises(ValueError):
-            build_devotional_id("未知书 1:1", "和合本1919", "2027-08-01", "zh")
-        with self.assertRaises(ValueError):
-            build_devotional_id("希伯来书 1:1", "未知版本", "2027-08-01", "zh")
-
-    def test_extra_spaces_before_reference(self):
-        self.assertEqual(
-            build_devotional_id("腓立比书  2:5", "和合本1919", "2027-08-01", "zh"),
-            "Philippians25CUV191920270801zh",
+            "约翰壹书189CNV20270801zh",
         )
 
     def test_unmapped_version_is_a_validation_error(self):
